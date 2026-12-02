@@ -214,6 +214,62 @@ class E2E(unittest.TestCase):
         self.assertTrue(rec["c"] and rec["cc"], rec)
         expect(page.locator(f'.cell[data-s="{shot}"][data-d="Ex"]')).to_have_text("Clear")
 
+    def open_share(self, route: str) -> Page:
+        """記録を 1 つ入れた状態で SNS 用の画像のページを開き、画像ができるまで待つ。"""
+        page = self.open("/clear-tracker/")
+        page.evaluate(f"localStorage.setItem({LOCAL_KEY!r}, JSON.stringify("
+                      "{version: 1, games: {th06: {cells: {'霊夢A|N': {c: true, cc: true, nb: true, nm: true, nmnb: true}}}}}))")
+        page.goto(self.base + "/clear-tracker/#" + route)
+        page.reload()
+        expect(page.get_by_role("button", name="画像を保存")).to_be_enabled()
+        return page
+
+    def test_share_links(self):
+        page = self.open("/clear-tracker/")
+        page.get_by_role("link", name="SNS用の画像を作る").click()
+        expect(page).to_have_url(self.base + "/clear-tracker/#share")
+        page.get_by_role("link", name="作品一覧").click()
+        page.locator('.gcard[href="#th06"]').click()
+        page.get_by_role("link", name="SNS用の画像").click()
+        expect(page).to_have_url(self.base + "/clear-tracker/#share/th06")
+        page.get_by_role("link", name="作品に戻る").click()
+        expect(page).to_have_url(self.base + "/clear-tracker/#th06")
+
+    def test_share_image_overview(self):
+        page = self.open_share("share")
+        cv = page.locator("#shareCv")
+        self.assertEqual(page.evaluate("shareCv.width"), 2400)
+        expect(cv).to_have_attribute("aria-label", "東方クリア表の画像。ノーコン以上 1 / 614")
+        # 記録のない作品は既定では載せない（1 作品だけなので高さが低い）
+        h1 = page.evaluate("shareCv.height")
+        page.get_by_role("button", name="まだ記録のない作品も載せる").click()
+        expect(page.get_by_role("button", name="画像を保存")).to_be_enabled()
+        self.assertGreater(page.evaluate("shareCv.height"), h1)
+        # 名前は見出しに入り、次に開いたときも残る
+        page.locator("#shName").fill("テスト")
+        expect(cv).to_have_attribute("aria-label", "テスト の東方クリア表の画像。ノーコン以上 1 / 614")
+        page.get_by_role("radio", name="ライト").click()
+        expect(page.get_by_role("radio", name="ライト")).to_have_attribute("aria-checked", "true")
+        page.reload()
+        expect(page.locator("#shName")).to_have_value("テスト")
+        expect(page.get_by_role("radio", name="ライト")).to_have_attribute("aria-checked", "true")
+        expect(page.get_by_role("button", name="画像を保存")).to_be_enabled()
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="画像を保存").click()
+        self.assertRegex(dl.value.suggested_filename, r"^touhou_clear_all_\d{4}-\d{2}-\d{2}\.png$")
+        with open(dl.value.path(), "rb") as f:
+            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
+
+    def test_share_image_game(self):
+        g = GI["th16"]
+        page = self.open_share("share/th16")
+        expect(page.locator("#shareCv")).to_have_attribute(
+            "aria-label", f"{g['title']}の画像。ノーコン以上 0 / {len(g['shots']) * 4 + len(g['exShots'])}")
+        expect(page.get_by_role("button", name="まだ記録のない作品も載せる")).to_have_count(0)
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="画像を保存").click()
+        self.assertRegex(dl.value.suggested_filename, r"^touhou_clear_th16_\d{4}-\d{2}-\d{2}\.png$")
+
     def test_tracker_dark_mode(self):
         page = self.open("/clear-tracker/#th08", scheme="dark")
         self.assertEqual(self.bg(page), DARK_BG)
@@ -221,7 +277,7 @@ class E2E(unittest.TestCase):
     # ---------- スマホ幅 ----------
 
     def test_phone_width_has_no_horizontal_scroll(self):
-        for path in ("/", "/design/", "/clear-tracker/", "/clear-tracker/#th19"):
+        for path in ("/", "/design/", "/clear-tracker/", "/clear-tracker/#th19", "/clear-tracker/#share"):
             with self.subTest(path=path):
                 page = self.open(path, width=375, height=812)
                 page.wait_for_load_state("networkidle")

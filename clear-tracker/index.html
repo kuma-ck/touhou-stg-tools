@@ -281,6 +281,9 @@ td.c{padding:0}
   @keyframes fade{from{opacity:0}to{opacity:1}}
 }
 @media (prefers-reduced-motion:reduce){.gcard,.cell{transition:none}}
+/* share（SNS 用の画像）: 画像そのものは canvas に描く。色と書体は design のトークンを読み取って使う */
+.sharecv{display:block;width:100%;height:auto;border-radius:var(--r-lg);box-shadow:var(--shadow);background:var(--surface-2)}
+.share-note{margin:0;font-size:var(--fs-xs);color:var(--muted)}
 </style>
 </head>
 <body>
@@ -387,6 +390,7 @@ function renderOverview(){
   ${notice()}
   <section class="card hero"><div class="ring" style="--p:${P};--c:var(--accent)"><span class="num">${P}%<small>NO CONTINUE</small></span></div>
     <div class="stats"><div class="stat"><b class="num">${D}<small> / ${N}</small></b><span>ノーコン以上</span></div><div class="stat"><b class="num">${B}</b><span>縛り達成</span></div><div class="stat"><b class="num">${started}<small> / ${active}</small></b><span>着手した作品</span></div></div></section>
+  <div class="row-btns"><a class="btn primary" href="#share">SNS用の画像を作る</a></div>
   <section class="sec"><div class="sec-h"><h2>難易度別</h2>${legend()}</div><div class="card bars">${bars}</div></section>
   <section class="sec"><div class="sec-h"><h2>作品</h2><span class="muted" style="font-size:.74rem">リングはノーコン以上の割合</span></div><div class="games">${cards}</div></section>
   <section class="sec"><h2>最近の達成</h2><div class="card">${recent}</div></section>
@@ -425,7 +429,7 @@ function renderGame(g){
   ${legend()}
   <section class="card gridcard">${grids||'<div class="empty">表示する機体か難易度がありません。表示設定で選び直してください。</div>'}</section>
   ${g.flags?`<p class="muted" style="margin:0;font-size:.78rem">右上の点は「${esc(g.flags.join("・"))}」やメモが付いたマスです。</p>`:""}
-  <div class="row-btns"><button class="btn" type="button" id="setBtn" aria-expanded="${showSettings}">${showSettings?"表示設定を閉じる":"表示設定"}</button></div>
+  <div class="row-btns"><button class="btn" type="button" id="setBtn" aria-expanded="${showSettings}">${showSettings?"表示設定を閉じる":"表示設定"}</button><a class="btn" href="#share/${g.id}">SNS用の画像</a></div>
   ${settings}
   ${FOOT}`;
 }
@@ -481,7 +485,7 @@ function toggleLevel(k){mutate(c=>{
 /* ---------- files ---------- */
 async function offer(filename,data,okMsg){
   if(!IN_CLAUDE){
-    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith(".csv")?"text/csv":"application/json"}));
+    const a=document.createElement("a");a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:filename.endsWith(".csv")?"text/csv":"application/json"}));
     a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);status(okMsg,"ok");return}
   const dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null;
   if(!dl){status("この画面では保存できません","err");return}
@@ -521,8 +525,200 @@ function doRestore(){
   pendingRestore=null;render(true);
 }
 
+/* ---------- share image (SNS 用の画像) ----------
+   #share は全作品（作品×難易度の最高到達）、#share/<id> はその作品（機体×難易度）。
+   画像は canvas に描き、色と書体は design 区間のトークンをテーマ別に読み取って使う。
+   名前・背景などの選択は記録ではないので、記録とは別のキーで localStorage に置く（使えなければ覚えないだけ）。 */
+const SHARE_KEY="touhou-stg-tools:clear-tracker:share:v1";
+const shareOpt=(()=>{let j={};try{j=JSON.parse(localStorage.getItem(SHARE_KEY)||"{}")||{}}catch(_){}
+  return{name:typeof j.name==="string"?j.name.slice(0,24):"",theme:j.theme==="light"?"light":"dark",all:!!j.all}})();
+function saveShareOpt(){try{localStorage.setItem(SHARE_KEY,JSON.stringify(shareOpt))}catch(_){}}
+const shareGid=()=>{const h=location.hash.slice(1);return h==="share"||h.startsWith("share/")?(GI[h.slice(6)]?h.slice(6):""):null};
+const TIER_NAMES=["未","クリア","ノーコン","NB / NM","NMNB"];
+let TOKENS=null;
+function themeTokens(theme){
+  if(!TOKENS){TOKENS={light:{},dark:{}};
+    const walk=rules=>{for(const r of rules){if(!r.selectorText){if(r.cssRules)walk(r.cssRules);continue}
+      const t=r.selectorText===":root"?TOKENS.light:r.selectorText===':root[data-theme="dark"]'?TOKENS.dark:null;if(!t)continue;
+      for(let i=0;i<r.style.length;i++){const p=r.style[i];if(p.startsWith("--"))t[p]=r.style.getPropertyValue(p).trim()}}};
+    for(const sh of document.styleSheets){try{walk(sh.cssRules)}catch(_){}}} // 別オリジンの CSS（Google Fonts）は読めないので飛ばす
+  const t=theme==="dark"?Object.assign({},TOKENS.light,TOKENS.dark):TOKENS.light,cs=getComputedStyle(document.documentElement);
+  return n=>t[n]||cs.getPropertyValue(n).trim();
+}
+function alpha(c,a){const m=/^#([0-9a-f]{6})$/i.exec(c);if(!m)return c;const n=parseInt(m[1],16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);
+  else{ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}}
+function fit(ctx,s,max){if(ctx.measureText(s).width<=max)return s;while(s.length>1&&ctx.measureText(s+"…").width>max)s=s.slice(0,-1);return s+"…"}
+function ring(ctx,x,y,r,w,p,c,track){ctx.lineWidth=w;ctx.lineCap="butt";ctx.strokeStyle=track;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();
+  if(p>0){ctx.strokeStyle=c;ctx.lineCap=p<100?"round":"butt";ctx.beginPath();ctx.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*p/100);ctx.stroke()}ctx.lineCap="butt"}
+
+function shareModel(gid){
+  const g=GI[gid];
+  if(g){
+    const cols=visDiffs(g),t=[0,0,0,0,0];
+    const shots=[...new Set(cols.flatMap(d=>visShots(g,d)))];
+    const rows=shots.map(s=>({label:s,cells:cols.map(d=>{if(!visShots(g,d).includes(s))return null;const c=cell(g.id,s,d),k=tier(c);t[k]++;return{t:k,label:label(c,d)}})}));
+    return{g,cols,rows,t,N:t.reduce((a,b)=>a+b,0),D:t[2]+t[3]+t[4],stats:[{l:"縛り達成",v:String(t[3]+t[4])}],head:"機体"};
+  }
+  const t=[0,0,0,0,0],list=[];let active=0,started=0;
+  for(const x of GAMES){if(gdoc(x.id).skip)continue;active++;const c=countGame(x);if(c.any)started++;list.push({g:x,c});
+    for(const d of visDiffs(x))for(const s of visShots(x,d))t[tier(cell(x.id,s,d))]++}
+  const shown=shareOpt.all||!started?list:list.filter(x=>x.c.any);
+  const cols=STD.concat(shown.some(x=>visDiffs(x.g).includes("Ph"))?["Ph"]:[]);
+  const rows=shown.map(({g:x,c})=>{const vd=visDiffs(x);
+    return{label:x.t,no:x.no,hue:x.h,p:pct(c.done,c.n),cells:cols.map(d=>{const ss=vd.includes(d)?visShots(x,d):[];if(!ss.length)return null;
+      let best=null,bt=0,cl=0;
+      for(const s of ss){const v=cell(x.id,s,d),k=tier(v);if(k)cl++;if(k>bt||(k===3&&bt===3&&v.nb&&v.nm)){bt=k;best=v}}
+      return{t:bt,label:best?label(best,d):"",sub:bt?cl+"/"+ss.length:""}})}});
+  return{g:null,cols,rows,t,N:t.reduce((a,b)=>a+b,0),D:t[2]+t[3]+t[4],
+    stats:[{l:"着手した作品",v:started+" / "+active},{l:"縛り達成",v:String(t[3]+t[4])}],head:"作品 · 数字はクリアした機体数"};
+}
+
+const SW=1200,SP=56,SCALE=2;
+async function loadShareFonts(texts,tk){
+  if(!document.fonts||!document.fonts.load)return;
+  const s=[...new Set(texts.join("")+"0123456789%/·… ")].join("");
+  const jobs=[500,700,800].map(w=>document.fonts.load(`${w} 20px ${tk("--f-ui")}`,s)).concat([600,700,800].map(w=>document.fonts.load(`${w} 20px ${tk("--f-num")}`,s)));
+  await Promise.race([Promise.allSettled(jobs),new Promise(r=>setTimeout(r,4000))]);
+}
+function drawShareCanvas(cv,m,tk,hd){
+  const ctx=cv.getContext("2d"),ov=!m.g;
+  const fui=tk("--f-ui"),fnum=tk("--f-num"),F=(w,px,num)=>`${w} ${px}px ${num?fnum:fui}`;
+  const ls=v=>{if("letterSpacing" in ctx)ctx.letterSpacing=v+"px"};
+  const hueC=(h,a)=>`oklch(${tk("--theme-l")} ${tk("--theme-c")} ${h}${a==null?"":" / "+a})`;
+  const acc=tk("--accent"),ink=tk("--ink"),muted=tk("--muted"),surface=tk("--surface"),s2=tk("--surface-2"),line=tk("--line"),track=tk("--ring-track");
+  const main=m.g?hueC(m.g.h):acc,glow=a=>m.g?hueC(m.g.h,a):alpha(acc,a);
+  const fill=(k,x,y,w,h)=>{if(k!==4)return[s2,tk("--t1"),tk("--t2"),tk("--t3")][k];const gr=ctx.createLinearGradient(x,y,x+w,y+h);gr.addColorStop(0,tk("--t4a"));gr.addColorStop(1,tk("--t4b"));return gr};
+  const fg=k=>[muted,tk("--t1-fg"),tk("--on"),tk("--t3-fg"),tk("--t4-fg")][k];
+
+  /* 大きさを決める: 見出しの列は中身に合わせ、マスが広がりすぎる分は見出しの列に回す */
+  ctx.font=ov?F(700,19):F(500,18);
+  const longest=Math.max(0,...m.rows.map(r=>ctx.measureText(r.label).width));
+  let labelW=Math.min(ov?340:300,Math.max(ov?220:120,Math.ceil(longest)+(ov?64:8)));
+  const gap=8,rightW=ov?84:0,innerW=SW-2*SP-48,n=Math.max(1,m.cols.length);
+  let cellW=(innerW-labelW-rightW-gap*(n+(rightW?1:0)))/n;
+  if(cellW>180){labelW+=(cellW-180)*n;cellW=180}
+  const cellH=ov?46:40,pitch=ov?54:48;
+  const sumTop=SP+132,gridTop=sumTop+180+24;
+  const gridH=24+28+8+(m.rows.length?m.rows.length*pitch-(pitch-cellH):48)+24;
+  const footTop=gridTop+gridH+30,H=footTop+16+SP-16;
+  cv.width=SW*SCALE;cv.height=H*SCALE;
+  ctx.setTransform(SCALE,0,0,SCALE,0,0);
+
+  /* 地: 光と、右上に弾幕のような同心円の弾 */
+  ctx.fillStyle=tk("--bg");ctx.fillRect(0,0,SW,H);
+  let gr=ctx.createRadialGradient(SW*.12,0,0,SW*.12,0,780);gr.addColorStop(0,glow(.3));gr.addColorStop(1,glow(0));ctx.fillStyle=gr;ctx.fillRect(0,0,SW,H);
+  const t3=tk("--t3");gr=ctx.createRadialGradient(SW,H,0,SW,H,720);gr.addColorStop(0,alpha(t3,.14));gr.addColorStop(1,alpha(t3,0));ctx.fillStyle=gr;ctx.fillRect(0,0,SW,H);
+  [[54,10,3.5,.6],[96,16,4,.46],[142,22,4.5,.34],[192,28,5,.24],[246,34,5.5,.15]].forEach(([r,cnt,s,a],i)=>{
+    for(let k=0;k<cnt;k++){const th=k/cnt*Math.PI*2+i*.21,x=SW-150+Math.cos(th)*r,y=118+Math.sin(th)*r;
+      ctx.beginPath();ctx.arc(x,y,s,0,Math.PI*2);ctx.fillStyle=glow(a);ctx.fill();
+      ctx.beginPath();ctx.arc(x,y,s*.45,0,Math.PI*2);ctx.fillStyle=alpha(surface,Math.min(1,a*1.4));ctx.fill()}});
+
+  /* 見出し */
+  ctx.textBaseline="alphabetic";ctx.textAlign="left";
+  ctx.fillStyle=muted;ctx.font=F(600,15,1);ls(3);ctx.fillText(hd.eb,SP,SP+14);ls(0);
+  ctx.fillStyle=ink;ctx.font=F(800,46);ctx.fillText(fit(ctx,hd.title,SW-2*SP-300),SP,SP+70);
+  ctx.fillStyle=muted;ctx.font=F(500,17);ctx.fillText(fit(ctx,hd.sub,SW-2*SP-300),SP,SP+104);
+
+  /* まとめ: 進捗リング、ノーコン以上の数、段階ごとの数 */
+  const card=(y,h)=>{rr(ctx,SP,y,SW-2*SP,h,24);ctx.fillStyle=surface;ctx.fill();ctx.strokeStyle=line;ctx.lineWidth=1;ctx.stroke()};
+  card(sumTop,180);
+  const pc=pct(m.D,m.N),rcx=SP+32+74,rcy=sumTop+90;
+  ring(ctx,rcx,rcy,66,16,pc,main,track);
+  ctx.textAlign="center";ctx.fillStyle=ink;ctx.font=F(800,40,1);ctx.fillText(pc+"%",rcx,rcy+10);
+  ctx.fillStyle=muted;ctx.font=F(600,11,1);ls(2);ctx.fillText("NO CONTINUE",rcx,rcy+32);ls(0);
+  const x1=SP+220,xr=SW-SP-32;
+  ctx.textAlign="left";ctx.fillStyle=muted;ctx.font=F(700,15);ctx.fillText("ノーコン以上の達成",x1,sumTop+44);
+  ctx.fillStyle=ink;ctx.font=F(800,54,1);const ds=String(m.D);ctx.fillText(ds,x1,sumTop+98);const dw=ctx.measureText(ds).width;
+  ctx.fillStyle=muted;ctx.font=F(600,24,1);ctx.fillText(" / "+m.N,x1+dw,sumTop+98);
+  let sx=xr;ctx.textAlign="right";
+  for(const st of m.stats){ctx.font=F(700,30,1);ctx.fillStyle=ink;ctx.fillText(st.v,sx,sumTop+98);const vw=ctx.measureText(st.v).width;
+    ctx.font=F(700,15);ctx.fillStyle=muted;ctx.fillText(st.l,sx,sumTop+44);sx-=Math.max(vw,ctx.measureText(st.l).width)+44}
+  const tw=(xr-x1-30)/4;
+  for(let k=1;k<=4;k++){const tx=x1+(k-1)*(tw+10),ty=sumTop+118;
+    rr(ctx,tx,ty,tw,42,12);ctx.fillStyle=s2;ctx.fill();
+    rr(ctx,tx+14,ty+13,16,16,5);ctx.fillStyle=fill(k,tx+14,ty+13,16,16);ctx.fill();
+    ctx.textAlign="left";ctx.fillStyle=ink;ctx.font=F(700,14);ctx.fillText(TIER_NAMES[k],tx+40,ty+26);
+    ctx.textAlign="right";ctx.font=F(700,19,1);ctx.fillText(String(m.t[k]),tx+tw-14,ty+28)}
+
+  /* 表 */
+  card(gridTop,gridH);
+  const gx=SP+24,colX=i=>gx+labelW+gap+i*(cellW+gap),rx=colX(n),hy=gridTop+24+16;
+  ctx.textAlign="left";ctx.fillStyle=muted;ctx.font=F(700,13);ctx.fillText(fit(ctx,m.head,labelW),gx,hy);
+  ctx.textAlign="center";ctx.font=F(600,13,1);ls(1.5);
+  m.cols.forEach((d,i)=>ctx.fillText(fit(ctx,DN[d].toUpperCase(),cellW),colX(i)+cellW/2,hy));ls(0);
+  if(ov){ctx.font=F(700,13);ctx.fillText("達成率",rx+rightW/2,hy)}
+  let ry=gridTop+24+28+8;ctx.textBaseline="middle";
+  for(const r of m.rows){const cy=ry+cellH/2;ctx.textAlign="left";
+    if(ov){rr(ctx,gx,cy-14,5,28,3);ctx.fillStyle=hueC(r.hue);ctx.fill();
+      ctx.font=F(700,16,1);ctx.fillText(r.no,gx+14,cy+1);
+      ctx.font=F(700,19);ctx.fillStyle=ink;ctx.fillText(fit(ctx,r.label,labelW-64),gx+56,cy+1)}
+    else{ctx.font=F(500,18);ctx.fillStyle=ink;ctx.fillText(fit(ctx,r.label,labelW-8),gx,cy+1)}
+    r.cells.forEach((c,i)=>{if(!c)return;const x=colX(i);
+      ctx.save();if(c.t===4){ctx.shadowColor=alpha(tk("--t4b"),.55);ctx.shadowBlur=18;ctx.shadowOffsetY=4}
+      rr(ctx,x,ry,cellW,cellH,12);ctx.fillStyle=fill(c.t,x,ry,cellW,cellH);ctx.fill();ctx.restore();
+      if(!c.t)return;ctx.fillStyle=fg(c.t);ctx.textAlign="center";ctx.font=F(700,15,1);
+      if(c.sub){ctx.fillText(c.label,x+cellW/2,cy-7);ctx.globalAlpha=.78;ctx.font=F(600,12,1);ctx.fillText(c.sub,x+cellW/2,cy+11);ctx.globalAlpha=1}
+      else ctx.fillText(c.label,x+cellW/2,cy+1)});
+    if(ov){ring(ctx,rx+14,cy,11,5,r.p,hueC(r.hue),track);ctx.textAlign="left";ctx.font=F(700,17,1);ctx.fillStyle=hueC(r.hue);ctx.fillText(r.p+"%",rx+32,cy+1)}
+    ry+=pitch}
+  if(!m.rows.length){ctx.textAlign="center";ctx.fillStyle=muted;ctx.font=F(500,16);ctx.fillText(ov?"載せる作品がありません":"載せる機体か難易度がありません",SW/2,ry+24)}
+
+  /* 二次創作の表記 */
+  ctx.textBaseline="alphabetic";ctx.textAlign="left";ctx.fillStyle=muted;ctx.font=F(500,13);
+  ctx.fillText("東方Projectの二次創作による非公式ファンツール「東方クリア表」で作成",SP,footTop+14);
+  ctx.textAlign="right";ctx.font=F(600,13,1);ctx.fillText("kuma-ck.github.io/touhou-stg-tools",SW-SP,footTop+14);
+}
+
+let drawSeq=0,lastPng=null,drawTimer=null;
+const pngName=()=>"touhou_clear_"+(shareGid()||"all")+"_"+today()+".png";
+function shareReady(ok){document.querySelectorAll("[data-png]").forEach(b=>{b.disabled=!ok})}
+async function drawShare(){
+  const cv=$("#shareCv");if(!cv)return;
+  const my=++drawSeq;lastPng=null;shareReady(false);
+  const gid=shareGid(),m=shareModel(gid),tk=themeTokens(shareOpt.theme),name=shareOpt.name.trim();
+  const d=new Date(),ds=d.getFullYear()+"."+String(d.getMonth()+1).padStart(2,"0")+"."+String(d.getDate()).padStart(2,"0");
+  const hd=m.g?{eb:`TOUHOU PROJECT · No.${m.g.no} · ${m.g.y}`,title:m.g.t,sub:[m.g.en,name,ds+" 時点"].filter(Boolean).join(" · ")}
+    :{eb:"TOUHOU PROJECT · CLEAR RECORD",title:name?name+" の東方クリア表":"東方クリア表",sub:ds+" 時点"};
+  await loadShareFonts([hd.eb,hd.title,hd.sub,m.head,"ノーコン以上の達成NO CONTINUE達成率載せる作品がありません機体か難易度東方Projectの二次創作による非公式ファンツール「東方クリア表」で作成kuma-ck.github.io/touhou-stg-tools",
+    ...TIER_NAMES,...m.stats.map(s=>s.l+s.v),...m.cols.map(c=>DN[c].toUpperCase()),...m.rows.map(r=>r.label+(r.no||"")+r.cells.map(c=>c?c.label+c.sub:"").join(""))],tk);
+  if(my!==drawSeq||!cv.isConnected)return;
+  drawShareCanvas(cv,m,tk,hd);
+  cv.setAttribute("aria-label",`${hd.title}の画像。ノーコン以上 ${m.D} / ${m.N}`);
+  cv.toBlob(b=>{if(my!==drawSeq)return;lastPng=b;shareReady(!!b)},"image/png");
+}
+const canCopyPng=()=>!!(navigator.clipboard&&navigator.clipboard.write&&window.ClipboardItem);
+const canSharePng=()=>{try{return!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File([""],"a.png",{type:"image/png"})]}))}catch(_){return false}};
+async function copyPng(){if(!lastPng)return;
+  try{await navigator.clipboard.write([new ClipboardItem({"image/png":lastPng})]);status("画像をコピーしました","ok")}
+  catch(_){status("コピーできませんでした。「画像を保存」を使ってください","err")}}
+async function sharePng(){if(!lastPng)return;
+  try{await navigator.share({files:[new File([lastPng],pngName(),{type:"image/png"})]})}
+  catch(e){if(e&&e.name==="AbortError")return;status("共有できませんでした。「画像を保存」を使ってください","err")}}
+function renderShare(gid){
+  const v=$("#view"),route="share/"+gid;
+  if(v.dataset.route===route&&$("#shareCv")){drawShare();return} // 記録の同期で描き直すときは、入力中の欄を作り直さない
+  v.dataset.route=route;
+  const g=GI[gid];
+  v.innerHTML=`
+  <a class="back" href="#${gid}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${g?"作品に戻る":"作品一覧"}</a>
+  <section class="sec"><div class="sec-h"><h2>SNS用の画像</h2><span class="share-note">${g?esc(g.t)+"の機体別":"全作品の難易度別（最高の達成）"}</span></div>
+    <canvas id="shareCv" class="sharecv" role="img" aria-label="画像を作っています"></canvas></section>
+  <div class="row-btns"><button type="button" class="btn primary" id="shSave" data-png disabled>画像を保存</button>${canCopyPng()?`<button type="button" class="btn" id="shCopy" data-png disabled>画像をコピー</button>`:""}${canSharePng()?`<button type="button" class="btn" id="shShare" data-png disabled>共有…</button>`:""}</div>
+  <div class="card settings">
+    <label class="field" for="shName"><span class="lbl">名前（見出しに入ります。空欄なら入りません）</span><input id="shName" maxlength="24" autocomplete="nickname" value="${esc(shareOpt.name)}"></label>
+    <div><div class="lbl">背景</div><div class="seg" role="radiogroup" aria-label="背景">${[["dark","ダーク"],["light","ライト"]].map(([k,l])=>`<button type="button" role="radio" data-shth="${k}" aria-checked="${shareOpt.theme===k}">${l}</button>`).join("")}</div></div>
+    ${g?"":`<div class="togs"><button type="button" class="tog" id="shAll" aria-pressed="${shareOpt.all}"><span class="ck">${CHECK}</span>まだ記録のない作品も載せる</button></div>`}
+    <p class="share-note">表示設定で隠した機体・難易度と、集計から外した作品は載りません。画像は横 2400px の PNG です。</p>
+  </div>
+  ${FOOT}`;
+  drawShare();
+}
+
 /* ---------- routing & events ---------- */
-function render(keepScroll){const g=GI[location.hash.slice(1)];const y=window.scrollY;if(g)renderGame(g);else renderOverview();if(keepScroll)window.scrollTo(0,y)}
+function render(keepScroll){const y=window.scrollY,sg=shareGid();
+  if(sg!==null)renderShare(sg);else{$("#view").dataset.route="";const g=GI[location.hash.slice(1)];if(g)renderGame(g);else renderOverview()}
+  if(keepScroll)window.scrollTo(0,y)}
 window.addEventListener("hashchange",()=>{showSettings=false;cur=null;$("#sheetRoot").innerHTML="";render();window.scrollTo(0,0)});
 document.addEventListener("click",e=>{
   const t=e.target.closest("button,#scrim");if(!t)return;
@@ -533,6 +729,11 @@ document.addEventListener("click",e=>{
   if(t.id==="doRestore")return doRestore();
   if(t.id==="cancelRestore"){pendingRestore=null;return render(true)}
   if(t.id==="setBtn"){showSettings=!showSettings;return render(true)}
+  if(t.id==="shSave"){if(lastPng)offer(pngName(),lastPng,"画像を保存しました");return}
+  if(t.id==="shCopy")return copyPng();
+  if(t.id==="shShare")return sharePng();
+  if(t.dataset.shth){shareOpt.theme=t.dataset.shth;saveShareOpt();document.querySelectorAll("[data-shth]").forEach(b=>b.setAttribute("aria-checked",String(b===t)));return drawShare()}
+  if(t.id==="shAll"){shareOpt.all=!shareOpt.all;saveShareOpt();t.setAttribute("aria-pressed",String(shareOpt.all));return drawShare()}
   if(t.classList.contains("cell")){const g=GI[location.hash.slice(1)];if(g)openSheet(g.id,t.dataset.s,t.dataset.d);return}
   if(!cur)return;
   if(t.dataset.base!==undefined)return setBase(+t.dataset.base);
@@ -542,6 +743,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&cur)closeSheet()});
 document.addEventListener("input",e=>{
+  if(e.target.id==="shName"){shareOpt.name=e.target.value.slice(0,24);saveShareOpt();clearTimeout(drawTimer);drawTimer=setTimeout(drawShare,200);return}
   if(!cur)return;
   if(e.target.id==="fNote"){const v=e.target.value;mutate(c=>{if(v)c.note=v;else delete c.note})}
   if(e.target.id==="fDate"){const v=e.target.value;mutate(c=>{if(v)c.date=v;else delete c.date});render(true)}
