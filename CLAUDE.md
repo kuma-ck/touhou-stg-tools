@@ -13,6 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 uv run scripts/sync_data.py          # data/*.json と design/ を検証し、HTML の埋め込みを更新
 uv run scripts/sync_data.py --check  # 更新が必要なら終了コード 1（検証エラーは 2）
 uv run scripts/export_artifact.py clear-tracker   # -> dist/clear-tracker.html（dist/ は gitignore）
+uv run scripts/make_icons.py         # クリア表のアプリアイコン（SVG・PNG）を作る。--check で最新か確認
 uv run python -m unittest discover -s tests -v    # 単体テスト（scripts/ の関数）
 uv run tests/e2e.py                  # E2E テスト（Playwright。ローカルにサーバーを立てて 3 ページを操作する）
 ```
@@ -22,7 +23,7 @@ E2E テストは Microsoft Edge を使う。Edge がない環境では先に `uv
 動作確認は `<tool>/index.html` をブラウザで直接開けばよい（localStorage モードで動く）。
 
 ## ルール
-- 各ツールは `<tool>/index.html` の 1 ファイルで完結させる（外部の JS/CSS/データを読み込まない。Google Fonts のみ可）。
+- 各ツールは `<tool>/index.html` の 1 ファイルで完結させる（外部の JS/CSS/データを読み込まない。Google Fonts のみ可）。例外はアプリ化（PWA）用のファイルだけで、`<head>` の `<!-- pwa:begin/end -->` 区間から参照する（manifest・アイコン。Service Worker はスクリプトから登録）。これらがなくてもページは動くようにする。
 - 共通データは `data/*.json` が正。HTML 側の `<!-- data:NAME:begin/end -->` 区間は手で編集せず、`uv run scripts/sync_data.py` で更新する。コミット前に `uv run scripts/sync_data.py --check` が通ること。
 - 見た目の共通部分（フォント、デザイントークン、共通部品の CSS）は `design/` が正。HTML 側の `<!-- design:begin/end -->` 区間も手で編集せず、`sync_data.py` で更新する。
 - 色・文字サイズ・余白・角丸は `design/tokens.css` のトークン（`var(--accent)` など）で指定し、値を直接書かない。ライトとダークの両方の値を持つので、新しい色が要るときは tokens.css の `:root`（ライト）と `@media (prefers-color-scheme:dark)`（ダーク）の両方に足す。明示的にダークを選んだとき用の `:root[data-theme="dark"]` は sync_data.py が @media のブロックから作るので、tokens.css には書かない。
@@ -38,10 +39,12 @@ E2E テストは Microsoft Edge を使う。Edge がない環境では先に `uv
 - `dodge-sim/` と `route-planner/` は README だけの準備中ツール（まだ `index.html` はなく、`TARGETS` / `DESIGN_TARGETS` にも未登録）。
 - `games.json` に項目を足すときは、`sync_data.py` の `GAME_KEYS`（必須なら `REQUIRED` も）を更新しないと検証で落ちる。難易度は `E N H L Ex Ph` のみ。
 - ツールを公開したら、ルートの `index.html` のカードと README の表の状態（公開中／準備中）も更新する。
-- `export_artifact.py` は `<head>` と `<body>` の中身だけを取り出し、charset と viewport の meta を除く（アーティファクト側が付けるため）。HTML はこの形に変換できる構造を保つ。
+- `export_artifact.py` は `<head>` と `<body>` の中身だけを取り出し、charset と viewport の meta を除く（アーティファクト側が付けるため）。`<!-- pwa:begin/end -->` 区間も除く（同じフォルダのファイルを指すため）。HTML はこの形に変換できる構造を保つ。
 
 ## 東方クリア表
 - 保存先は 2 通り: Claude のアーティファクト内では `window.claude.use("db")`（コレクション `games`、1 作品 1 ドキュメント）、それ以外は localStorage（キー `touhou-stg-tools:clear-tracker:v1`）。どちらかは `window.claude.use` の有無と iframe 内かどうかで判定している（`IN_CLAUDE`）。ファイルの書き出し（バックアップ JSON・CSV）も同じ判定で分かれ、アーティファクト内では `window.claude.use("downloads")`、それ以外は Blob のリンクでダウンロードする。
+- アプリ化（PWA）: `clear-tracker/manifest.webmanifest`・`sw.js`・アイコン。Service Worker はネットワーク優先で、つながらないときだけキャッシュを返す（`clear-tracker/` 内のファイルのみ。Google Fonts は対象外）。登録・テーマ色・インストール案内は `IN_CLAUDE` でないときだけ。キャッシュするファイルを足したら `sw.js` の `PRECACHE` にも足す（単体テストが検査する）。アイコンは `uv run scripts/make_icons.py` で作り、PNG を手で描き換えない。
+- バックアップの催促: localStorage の別キー `touhou-stg-tools:clear-tracker:meta`（`first`・`lastChange`・`lastBackup` の ISO 日時）で判断する。記録本体（`:v1`）の形式は変えていない。
 - 記録の形式（cells / hidden / skip、バックアップ JSON の `app: "touhou-clear"`）は Google ドライブへの定期バックアップと復元機能が依存しているので、変えるときは互換を保つ。
 - `cells` のキーは `"<機体名>|<難易度>"`。値は `c`（クリア）・`cc`（ノーコン）・`nb`・`nm`・`nmnb` の真偽値と、`x`（作品固有の `flags`）、`date`、`dates`、`note`、`notes`。段階は クリア < ノーコン < NB/NM < NMNB で、集計の「達成」はノーコン以上。Extra / Phantasm にはコンティニューがないので、クリアは `cc` として保存する。
 - `exShots` がある作品では、Extra / Phantasm だけ `exShots` の機体を使う（`shotsFor`）。

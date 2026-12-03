@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -19,6 +20,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 
 import export_artifact  # noqa: E402
+import make_icons  # noqa: E402
 import sync_data  # noqa: E402
 
 
@@ -335,6 +337,75 @@ class ExportArtifactTest(unittest.TestCase):
         self.assertIn('id="data-games"', out)
         self.assertNotIn("<head>", out)
         self.assertNotIn('name="viewport"', out)
+        self.assertNotIn('rel="manifest"', out)
+        self.assertNotIn("pwa:", out)
+
+    def test_strips_pwa_region(self):
+        html = ('<html><head>\n<title>T</title>\n<!-- pwa:begin（説明） -->\n<link rel="manifest" href="m.webmanifest">\n'
+                '<!-- pwa:end -->\n<style>a{}</style>\n</head><body><p>本文</p></body></html>')
+        self.assertEqual(export_artifact.to_artifact(html), "<title>T</title>\n<style>a{}</style>\n\n<p>本文</p>\n")
+
+
+class MakeIconsTest(unittest.TestCase):
+    def test_png_header_and_size(self):
+        data = make_icons.png(make_icons.ANY, 24)
+        self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual(data[16:24], (24).to_bytes(4, "big") * 2)
+
+    def test_rounded_variant_has_transparent_corners_and_full_is_opaque(self):
+        size = 48
+        any_px = make_icons.render(make_icons.ANY, size)
+        full_px = make_icons.render(make_icons.FULL, size)
+        self.assertEqual(any_px[3], 0, "角丸の図案の左上は透明")
+        self.assertEqual(full_px[3], 255, "maskable の図案は全面を塗る")
+        self.assertTrue(all(full_px[i] == 255 for i in range(3, len(full_px), 4)))
+
+    def test_maskable_cells_fit_safe_zone(self):
+        """maskable アイコンは中心から半径 40% の円の外が切られることがある。マスはその内側に収める。"""
+        size = 512
+        for s in make_icons.shapes(make_icons.FULL, size)[1:]:
+            for cx in (s.x + s.r, s.x + s.w - s.r):
+                for cy in (s.y + s.r, s.y + s.h - s.r):
+                    self.assertLessEqual(((cx - size / 2) ** 2 + (cy - size / 2) ** 2) ** 0.5 + s.r, size * 0.4)
+
+    def test_svg_has_gradient_and_nine_cells(self):
+        svg = make_icons.svg()
+        self.assertIn("<linearGradient", svg)
+        self.assertEqual(svg.count("<rect"), 10)
+
+    def test_repository_icons_are_up_to_date(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(make_icons.main(["--check"]), 0)
+
+
+class PwaFilesTest(unittest.TestCase):
+    """manifest と Service Worker が指すファイルがそろっていること。"""
+    TOOL = REPO / "clear-tracker"
+
+    def test_manifest_icons_exist(self):
+        manifest = json.loads((self.TOOL / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["start_url"], "./")
+        purposes = set()
+        for icon in manifest["icons"]:
+            self.assertTrue((self.TOOL / icon["src"]).is_file(), icon["src"])
+            purposes.add(icon["purpose"])
+        self.assertEqual(purposes, {"any", "maskable"})
+
+    def test_service_worker_precache_exists(self):
+        sw =(self.TOOL / "sw.js").read_text(encoding="utf-8")
+        listed = re.findall(r'"\./([^"]*)"', re.search(r"PRECACHE = \[(.*?)\];", sw, re.S).group(1))
+        self.assertIn("", listed)
+        for name in filter(None, listed):
+            self.assertTrue((self.TOOL / name).is_file(), name)
+        icons = {"manifest.webmanifest", make_icons.SVG_NAME, *make_icons.PNGS}
+        self.assertEqual(set(filter(None, listed)), icons, "アイコンや manifest を足したら sw.js の PRECACHE にも足す")
+
+    def test_page_links_pwa_files(self):
+        html = (self.TOOL / "index.html").read_text(encoding="utf-8")
+        region = re.search(r"<!-- pwa:begin.*?<!-- pwa:end -->", html, re.S).group(0)
+        for href in re.findall(r'href="([^"]+)"', region):
+            self.assertTrue((self.TOOL / href).is_file(), href)
+        self.assertIn('register("sw.js")', html)
 
 
 if __name__ == "__main__":
