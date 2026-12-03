@@ -21,8 +21,9 @@
 の区間に埋め込む。data/ や design/ を直したら、このスクリプトを実行する。
 
 使い方:
-    uv run scripts/sync_data.py          # 整形・検証して埋め込みを更新
-    uv run scripts/sync_data.py --check  # 更新が必要なら終了コード 1（CI 用）
+    uv run scripts/sync_data.py               # 整形・検証して埋め込みを更新
+    uv run scripts/sync_data.py --check       # 更新が必要なら終了コード 1（CI 用）
+    uv run scripts/sync_data.py --assign-ids  # tierlist.json の id のない項目に id を振ってから更新
 """
 
 from __future__ import annotations
@@ -39,7 +40,8 @@ DESIGN = ROOT / "design"
 
 # 埋め込み先: データ名 -> そのデータを使う HTML
 TARGETS: dict[str, list[str]] = {
-    "games": ["clear-tracker/index.html", "design/index.html"],
+    "games": ["clear-tracker/index.html", "design/index.html", "tier-list/index.html"],
+    "tierlist": ["tier-list/index.html"],
 }
 
 # デザインシステムの埋め込み先（<head> 内、各ツール固有の <style> より前に置く）
@@ -47,6 +49,7 @@ DESIGN_TARGETS: list[str] = [
     "index.html",
     "clear-tracker/index.html",
     "design/index.html",
+    "tier-list/index.html",
 ]
 DESIGN_CSS = ["tokens.css", "components.css"]
 
@@ -55,9 +58,21 @@ GAME_KEYS = {"id", "no", "title", "titleEn", "year", "remakeOf", "hue",
              "difficulties", "shots", "exShots", "flags"}
 REQUIRED = {"id", "no", "title", "year", "hue", "difficulties", "shots"}
 
+# ティア表の項目: カテゴリ -> (id の接頭辞, 補足欄のキー)。id は保存済みの並びが参照する
+TIER_CATEGORIES: dict[str, tuple[str, str | None]] = {
+    "characters": ("c", "role"),
+    "songs": ("m", None),
+    "spellcards": ("s", "owner"),
+}
+
+
+def is_flat(obj) -> bool:
+    return isinstance(obj, dict) and bool(obj) and all(not isinstance(v, (dict, list)) for v in obj.values())
+
 
 def dump(obj, indent: int = 2, level: int = 0) -> str:
-    """スカラーだけの配列は 1 行にまとめる JSON 整形（差分を読みやすくするため）。"""
+    """JSON 整形。スカラーだけの配列と、配列の中のスカラーだけのオブジェクトは 1 行にまとめる
+    （差分を読みやすく、ティア表の項目を 1 行 1 件で手で直せるようにするため）。"""
     pad, inner = " " * (indent * level), " " * (indent * (level + 1))
     if isinstance(obj, dict):
         if not obj:
@@ -68,7 +83,9 @@ def dump(obj, indent: int = 2, level: int = 0) -> str:
     if isinstance(obj, list):
         if all(not isinstance(v, (dict, list)) for v in obj):
             return "[" + ", ".join(json.dumps(v, ensure_ascii=False) for v in obj) + "]"
-        return "[\n" + ",\n".join(inner + dump(v, indent, level + 1) for v in obj) + "\n" + pad + "]"
+        rows = (json.dumps(v, ensure_ascii=False, separators=(", ", ": ")) if is_flat(v) else dump(v, indent, level + 1)
+                for v in obj)
+        return "[\n" + ",\n".join(inner + r for r in rows) + "\n" + pad + "]"
     return json.dumps(obj, ensure_ascii=False)
 
 
@@ -112,7 +129,108 @@ def validate_games(doc: dict) -> list[str]:
     return errors
 
 
-VALIDATORS = {"games": validate_games}
+def norm_name(name: str) -> str:
+    """同じ項目かどうかの判定に使う名前。〜(U+301C) と ～(U+FF5E)、空白の違いは同一視する。"""
+    return " ".join(name.replace("～", "〜").split())
+
+
+def validate_tierlist(doc: dict, game_ids: list[str]) -> list[str]:
+    """ティア表の項目を調べる。同じ項目は作品をまたいでも同じ id にし、id と名前は 1 対 1 にする。"""
+    errors: list[str] = []
+    unknown = doc.keys() - TIER_CATEGORIES.keys() - {"$comment"}
+    if unknown:
+        errors.append(f"未知の項目があります: {sorted(unknown)}")
+    for cat, (prefix, sub) in TIER_CATEGORIES.items():
+        games = doc.get(cat)
+        if not isinstance(games, dict) or not games:
+            errors.append(f"{cat} が空、またはオブジェクトではありません")
+            continue
+        allowed = {"id", "name"} | ({sub} if sub else set())
+        by_id: dict[str, tuple[str, str]] = {}  # id -> (比較用の名前, 名前)
+        by_name: dict[str, str] = {}            # 比較用の名前 -> id
+        for gid, entries in games.items():
+            where = f"{cat}.{gid}"
+            if gid not in game_ids:
+                errors.append(f"{where}: games.json にない作品です")
+            if not isinstance(entries, list):
+                errors.append(f"{where}: 配列にしてください")
+                continue
+            for i, e in enumerate(entries):
+                at = f"{where}[{i}]"
+                if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not e["name"].strip():
+                    errors.append(f"{at}: name がない、または形式が不正です: {e!r}")
+                    continue
+                name = e["name"]
+                extra = e.keys() - allowed
+                if extra:
+                    errors.append(f"{at}「{name}」: 未知の項目があります: {sorted(extra)}")
+                if sub and sub in e and (not isinstance(e[sub], str) or not e[sub].strip()):
+                    errors.append(f"{at}「{name}」: {sub} は空でない文字列にしてください（なければ項目ごと省く）")
+                iid = e.get("id")
+                if iid is None:
+                    errors.append(f"{at}「{name}」: id がありません（sync_data.py --assign-ids で振れます）")
+                    continue
+                if not isinstance(iid, str) or not re.fullmatch(rf"{prefix}\d+", iid):
+                    errors.append(f"{at}「{name}」: id {iid!r} は '{prefix}' + 数字にしてください")
+                    continue
+                key = norm_name(name)
+                if iid in by_id and by_id[iid][0] != key:
+                    errors.append(f"{at}: id {iid} が別の名前「{by_id[iid][1]}」と「{name}」に使われています")
+                elif key in by_name and by_name[key] != iid:
+                    errors.append(f"{at}:「{name}」が別の id（{by_name[key]} と {iid}）で登録されています")
+                by_id.setdefault(iid, (key, name))
+                by_name.setdefault(key, iid)
+    return errors
+
+
+def assign_ids(doc: dict) -> list[str]:
+    """ティア表の id のない項目に id を振る（doc を書き換える）。名前だけの文字列も項目にする。
+
+    同じカテゴリに同名の項目があればその id を使い、なければカテゴリ内の最大番号 + 1 を振る。
+    既存の id は変えない。振った結果を 1 件 1 行で返す。"""
+    log: list[str] = []
+    for cat, (prefix, _) in TIER_CATEGORIES.items():
+        games = doc.get(cat)
+        if not isinstance(games, dict):
+            continue
+        lists = [(gid, entries) for gid, entries in games.items() if isinstance(entries, list)]
+        known: dict[str, str] = {}
+        top = -1
+        for _, entries in lists:
+            for e in entries:
+                if isinstance(e, dict) and isinstance(e.get("id"), str):
+                    m = re.fullmatch(rf"{prefix}(\d+)", e["id"])
+                    if m:
+                        top = max(top, int(m.group(1)))
+                    if isinstance(e.get("name"), str):
+                        known.setdefault(norm_name(e["name"]), e["id"])
+        for gid, entries in lists:
+            for i, e in enumerate(entries):
+                if isinstance(e, str):
+                    e = {"name": e}
+                if not isinstance(e, dict) or "id" in e or not isinstance(e.get("name"), str) or not e["name"].strip():
+                    continue
+                key = norm_name(e["name"])
+                if key in known:
+                    how = "既存の同名項目"
+                else:
+                    top += 1
+                    known[key] = f"{prefix}{top}"
+                    how = "新規"
+                entries[i] = {"id": known[key], **e}
+                log.append(f"{cat}.{gid}:「{e['name']}」→ {known[key]}（{how}）")
+    return log
+
+
+def game_ids(games_doc: dict) -> list[str]:
+    return [g.get("id") for g in games_doc.get("games", []) if isinstance(g, dict)]
+
+
+# データ名 -> 検証する関数（doc, 読み込んだ全データ）
+VALIDATORS = {
+    "games": lambda doc, docs: validate_games(doc),
+    "tierlist": lambda doc, docs: validate_tierlist(doc, game_ids(docs.get("games", {}))),
+}
 
 
 def block(name: str, doc: dict) -> str:
@@ -183,18 +301,24 @@ def design_block(fonts: str, tokens: str, components: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--check", action="store_true", help="書き換えず、更新が必要かだけ調べる")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="書き換えず、更新が必要かだけ調べる")
+    mode.add_argument("--assign-ids", action="store_true", help="tierlist.json の id のない項目に id を振る")
     args = ap.parse_args()
 
     # 1. 元データを読んで検証する（ここでは何も書き換えない）
     errors: list[str] = []
     writes: dict[Path, str] = {}  # 書き換えるファイル -> 新しい内容
     regions: list[tuple[str, str, re.Pattern, str]] = []  # (HTML, 区間名, パターン, 中身)
+    texts = {name: (DATA / f"{name}.json").read_text(encoding="utf-8") for name in TARGETS}
+    docs = {name: json.loads(text) for name, text in texts.items()}
+    if args.assign_ids and "tierlist" in docs:
+        log = assign_ids(docs["tierlist"])
+        print("id を振りました:" if log else "id のない項目はありません", *log, sep="\n  ")
     for name, targets in TARGETS.items():
         src = DATA / f"{name}.json"
-        text = src.read_text(encoding="utf-8")
-        doc = json.loads(text)
-        errors += [f"{src.relative_to(ROOT).as_posix()}: {e}" for e in VALIDATORS[name](doc)]
+        text, doc = texts[name], docs[name]
+        errors += [f"{src.relative_to(ROOT).as_posix()}: {e}" for e in VALIDATORS[name](doc, docs)]
         formatted = dump(doc) + "\n"
         if formatted != text:
             writes[src] = formatted

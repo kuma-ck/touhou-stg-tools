@@ -12,6 +12,7 @@
 | ツール | 状態 | 内容 |
 | --- | --- | --- |
 | [東方クリア表](clear-tracker/) | 公開中 | 機体×難易度ごとのクリア・ノーコン・NB・NM・NMNB を記録。達成ごとの日付（クリア→ノーコンなど段階ごとに残る）、日時付きで 1 件ずつ残るメモ（編集・削除可）、バックアップ/復元、CSV 書き出し |
+| [幻想郷ティア表](tier-list/) | 公開中 | 紅魔郷〜錦上京のキャラ・曲・弾幕をティアに並べる。タップでティアを選ぶ／PC はドラッグ、ティア名・色・段数の編集と名前のセット、2 つ並んだうち好きな方を選ぶだけで順位を決める「2択」モード、テキストでの書き出し |
 | [ちょん避けシミュレーター](dodge-sim/) | 準備中 | 自機狙い弾のちょん避けを練習する |
 | [ボムルート構築](route-planner/) | 準備中 | ステージのどこでボムを使うかを計画する |
 
@@ -20,19 +21,23 @@
 - GitHub Pages で開いた場合: 記録はそのブラウザの localStorage に保存されます。端末間では同期しないので、移すときは「バックアップを保存」→ 別の端末で「バックアップから復元」を使ってください。
 - Claude のアーティファクトとして開いた場合: Claude 側のデータベースに保存され、同じアカウントの端末間で同期します。
 
+幻想郷ティア表も同じで、GitHub Pages ではそのブラウザの localStorage に、Claude のアーティファクトでは Claude 側のデータベースに保存します。「2択」の途中経過はどちらの場合もそのブラウザにだけ残ります。
+
 ## 構成
 
 ```
 touhou-stg-tools/
 ├─ index.html         # GitHub Pages のトップ（ツール一覧）
 ├─ data/              # ツール間で共有するデータ
-│  └─ games.json      #   作品・機体・難易度
+│  ├─ games.json      #   作品・機体・難易度
+│  └─ tierlist.json   #   ティア表の項目（作品ごとのキャラ・曲・弾幕）
 ├─ design/            # デザインシステム（全ツール共通の見た目）
 │  ├─ tokens.css      #   デザイントークン（色・文字サイズ・余白・角丸。ライト/ダーク）
 │  ├─ components.css  #   共通部品（カード、ボタン、チップ、入力欄、進捗リングなど）
 │  ├─ fonts.html      #   Google Fonts の読み込み
 │  └─ index.html      #   見本ページ
 ├─ clear-tracker/     # 東方クリア表（1 ファイルで完結する HTML）
+├─ tier-list/         # 幻想郷ティア表（1 ファイルで完結する HTML）
 ├─ dodge-sim/         # ちょん避けシミュレーター（準備中）
 ├─ route-planner/     # ボムルート構築（準備中）
 └─ scripts/           # Python のメンテナンス用スクリプト（標準ライブラリのみ）
@@ -59,8 +64,12 @@ uv run scripts/sync_data.py
 # 埋め込みが最新か確認だけする（CI 用。更新が必要なら終了コード 1）
 uv run scripts/sync_data.py --check
 
+# data/tierlist.json の id のない項目に id を振ってから更新
+uv run scripts/sync_data.py --assign-ids
+
 # Claude のアーティファクト公開用に変換（dist/ に出力）
 uv run scripts/export_artifact.py clear-tracker
+uv run scripts/export_artifact.py tier-list
 ```
 
 ### テスト
@@ -69,7 +78,7 @@ uv run scripts/export_artifact.py clear-tracker
 # 単体テスト（scripts/ の検証・埋め込み・変換）
 uv run python -m unittest discover -s tests -v
 
-# E2E テスト（ローカルにサーバーを立て、ブラウザでトップ・見本・クリア表を操作する）
+# E2E テスト（ローカルにサーバーを立て、ブラウザでトップ・見本・クリア表・ティア表を操作する）
 uv run tests/e2e.py
 ```
 
@@ -93,6 +102,22 @@ E2E テストは Playwright で Microsoft Edge を動かします。Edge がな�
 | `remakeOf` | − | リメイク元の `id` |
 
 機体構成などに誤りがあれば Issue で教えてください。
+
+### ティア表の項目を直す・足す
+
+`data/tierlist.json` の `characters`（キャラ）・`songs`（曲）・`spellcards`（弾幕）に、作品の `id` ごとの配列で 1 行 1 件で書いています。
+
+```json
+"th06": [
+  {"id": "c0", "name": "博麗霊夢", "role": "自機"},
+  {"id": "c4", "name": "チルノ", "role": "2面ボス"}
+]
+```
+
+- `id` は保存済みの並びが参照するので、一度振ったら変えない。同じキャラ・曲が複数作品に出るときは同じ `id` にする（画面では 1 件にまとまり、最初の作品が「初登場」になる）
+- 新しい項目は `{"name": "…"}`（名前だけの文字列でもよい）で足して `uv run scripts/sync_data.py --assign-ids` を実行すると、同名の項目があればその `id`、なければ新しい `id` が振られる
+- 補足は、キャラは `role`（自機、1面ボスなど）、弾幕は `owner`（使うキャラ）。空なら書かない
+- 作品の `id` は `games.json` にあるものだけ使える
 
 ## ライセンス
 

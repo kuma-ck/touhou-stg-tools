@@ -55,11 +55,19 @@ class DumpTest(unittest.TestCase):
         self.assertEqual(sync_data.dump({"a": [1, "二"], "b": {}}), '{\n  "a": [1, "二"],\n  "b": {}\n}')
 
     def test_nested_lists_are_expanded(self):
-        self.assertEqual(sync_data.dump([{"x": 1}]), '[\n  {\n    "x": 1\n  }\n]')
+        self.assertEqual(sync_data.dump([{"x": [1]}]), '[\n  {\n    "x": [1]\n  }\n]')
 
     def test_round_trip_keeps_data(self):
-        doc = json.loads((REPO / "data" / "games.json").read_text(encoding="utf-8"))
-        self.assertEqual(json.loads(sync_data.dump(doc)), doc)
+        for name in ("games", "tierlist"):
+            with self.subTest(name=name):
+                doc = json.loads((REPO / "data" / f"{name}.json").read_text(encoding="utf-8"))
+                self.assertEqual(json.loads(sync_data.dump(doc)), doc)
+
+    def test_flat_objects_in_lists_are_one_line(self):
+        out = sync_data.dump({"th06": [{"id": "c0", "name": "霊夢"}, {"id": "c1", "x": [1]}]})
+        self.assertIn('    {"id": "c0", "name": "霊夢"},\n', out)
+        self.assertIn('      "x": [1]\n', out)  # 配列を含むものは展開する
+        self.assertEqual(sync_data.dump({"a": {"b": 1}}), '{\n  "a": {\n    "b": 1\n  }\n}')  # 配列の外は展開する
 
 
 class ValidateGamesTest(unittest.TestCase):
@@ -109,6 +117,87 @@ class ValidateGamesTest(unittest.TestCase):
         bad = games_doc(game(id="nc06", remakeOf="th99"))
         self.assertEqual(self.check(ok), [])
         self.assertTrue(any("remakeOf" in e for e in self.check(bad)))
+
+
+def tier_doc(**over):
+    d = {"characters": {"th06": [{"id": "c0", "name": "博麗霊夢", "role": "自機"}, {"id": "c1", "name": "チルノ"}],
+                        "th07": [{"id": "c1", "name": "チルノ", "role": "1面中ボス"}]},
+         "songs": {"th06": [{"id": "m0", "name": "上海紅茶館 〜 Chinese Tea"}]},
+         "spellcards": {"th06": [{"id": "s0", "name": "凍符「パーフェクトフリーズ」", "owner": "チルノ"}]}}
+    d.update(over)
+    return d
+
+
+class ValidateTierlistTest(unittest.TestCase):
+    GAMES = ["th06", "th07"]
+
+    def check(self, doc):
+        return sync_data.validate_tierlist(doc, self.GAMES)
+
+    def has(self, doc, text):
+        errors = self.check(doc)
+        self.assertTrue(any(text in e for e in errors), errors)
+
+    def test_repository_data_is_valid(self):
+        games = json.loads((REPO / "data" / "games.json").read_text(encoding="utf-8"))
+        doc = json.loads((REPO / "data" / "tierlist.json").read_text(encoding="utf-8"))
+        self.assertEqual(sync_data.validate_tierlist(doc, sync_data.game_ids(games)), [])
+
+    def test_valid_minimal(self):
+        self.assertEqual(self.check(tier_doc()), [])
+
+    def test_missing_category_and_unknown_key(self):
+        doc = tier_doc(bgm={})
+        del doc["songs"]
+        self.has(doc, "songs が空")
+        self.has(doc, "bgm")
+
+    def test_unknown_game(self):
+        self.has(tier_doc(songs={"th99": [{"id": "m0", "name": "x"}]}), "games.json にない作品")
+
+    def test_missing_or_bad_id(self):
+        self.has(tier_doc(songs={"th06": [{"name": "x"}]}), "--assign-ids")
+        self.has(tier_doc(songs={"th06": [{"id": "c5", "name": "x"}]}), "'m' + 数字")
+
+    def test_same_id_must_have_same_name(self):
+        self.has(tier_doc(songs={"th06": [{"id": "m0", "name": "a"}, {"id": "m0", "name": "b"}]}), "別の名前")
+
+    def test_same_name_must_have_same_id(self):
+        self.has(tier_doc(songs={"th06": [{"id": "m0", "name": "a"}], "th07": [{"id": "m1", "name": "a"}]}), "別の id")
+
+    def test_wave_dash_variants_are_the_same_name(self):
+        doc = tier_doc(songs={"th06": [{"id": "m0", "name": "A 〜 B"}], "th07": [{"id": "m1", "name": "A ～ B"}]})
+        self.has(doc, "別の id")
+
+    def test_sub_field_rules(self):
+        self.has(tier_doc(songs={"th06": [{"id": "m0", "name": "x", "owner": "y"}]}), "未知の項目")
+        self.has(tier_doc(spellcards={"th06": [{"id": "s0", "name": "x", "owner": ""}]}), "owner は空でない")
+        self.has(tier_doc(songs={"th06": [{"id": "m0"}]}), "name がない")
+
+
+class AssignIdsTest(unittest.TestCase):
+    def test_new_and_existing_names(self):
+        doc = tier_doc(songs={"th06": [{"id": "m3", "name": "a"}], "th07": ["b", {"name": "a"}, {"name": "b"}]})
+        log = sync_data.assign_ids(doc)
+        self.assertEqual(doc["songs"]["th07"], [{"id": "m4", "name": "b"}, {"id": "m3", "name": "a"}, {"id": "m4", "name": "b"}])
+        self.assertEqual(len(log), 3)
+        self.assertIn("新規", log[0])
+        self.assertIn("既存の同名項目", log[1])
+        self.assertEqual(self.check_ok(doc), [])
+
+    def check_ok(self, doc):
+        return sync_data.validate_tierlist(doc, ValidateTierlistTest.GAMES)
+
+    def test_existing_ids_are_kept_and_id_comes_first(self):
+        doc = tier_doc(spellcards={"th06": [{"name": "x", "owner": "o"}]})
+        before = json.dumps(doc["characters"], ensure_ascii=False)
+        sync_data.assign_ids(doc)
+        self.assertEqual(json.dumps(doc["characters"], ensure_ascii=False), before)
+        self.assertEqual(list(doc["spellcards"]["th06"][0]), ["id", "name", "owner"])
+        self.assertEqual(doc["spellcards"]["th06"][0]["id"], "s0")
+
+    def test_nothing_to_do(self):
+        self.assertEqual(sync_data.assign_ids(tier_doc()), [])
 
 
 class BlockTest(unittest.TestCase):
@@ -303,6 +392,30 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("design の埋め込み区間がありません", err)
 
+    def use_tierlist(self, doc):
+        (self.tmp / "data" / "tierlist.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        self.page.write_text(self.page.read_text(encoding="utf-8").replace(
+            "</body>", "<!-- data:tierlist:begin -->\n<!-- data:tierlist:end -->\n</body>"), encoding="utf-8")
+        p = mock.patch.object(sync_data, "TARGETS", {"games": ["tool/index.html"], "tierlist": ["tool/index.html"]})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_tierlist_is_validated_against_games(self):
+        self.use_tierlist(tier_doc(songs={"th07": [{"id": "m0", "name": "x"}]}))  # games.json には th06 だけ
+        code, _, err = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("th07", err)
+
+    def test_assign_ids_writes_back(self):
+        self.use_tierlist({"characters": {"th06": ["霊夢"]}, "songs": {"th06": [{"name": "曲"}]},
+                           "spellcards": {"th06": [{"name": "札", "owner": "霊夢"}]}})
+        code, out, err = self.run_main("--assign-ids")
+        self.assertEqual(code, 0, err)
+        self.assertIn("c0", out)
+        text = (self.tmp / "data" / "tierlist.json").read_text(encoding="utf-8")
+        self.assertIn('{"id": "c0", "name": "霊夢"}', text)
+        self.assertEqual(self.run_main("--check")[0], 0)
+
     def test_undefined_token_in_page_exit_2(self):
         self.page.write_text(self.page.read_text(encoding="utf-8").replace("var(--ink)", "var(--inc)"), encoding="utf-8")
         code, _, err = self.run_main("--check")
@@ -335,6 +448,12 @@ class ExportArtifactTest(unittest.TestCase):
         self.assertIn('id="data-games"', out)
         self.assertNotIn("<head>", out)
         self.assertNotIn('name="viewport"', out)
+
+    def test_tier_list_keeps_both_data_blocks(self):
+        out = export_artifact.to_artifact((REPO / "tier-list" / "index.html").read_text(encoding="utf-8"))
+        self.assertIn('id="data-games"', out)
+        self.assertIn('id="data-tierlist"', out)
+        self.assertTrue(out.startswith("<title>幻想郷ティア表</title>"))
 
 
 if __name__ == "__main__":
