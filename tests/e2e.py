@@ -26,6 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 GAMES = json.loads((REPO / "data" / "games.json").read_text(encoding="utf-8"))["games"]
 GI = {g["id"]: g for g in GAMES}
 LOCAL_KEY = "touhou-stg-tools:clear-tracker:v1"
+META_KEY = "touhou-stg-tools:clear-tracker:meta"
 LIGHT_BG, DARK_BG = "rgb(243, 244, 249)", "rgb(10, 11, 17)"
 
 
@@ -401,6 +402,89 @@ class E2E(unittest.TestCase):
     def test_tracker_dark_mode(self):
         page = self.open("/clear-tracker/#th08", scheme="dark")
         self.assertEqual(self.bg(page), DARK_BG)
+        # ウィンドウ上端の色（theme-color）もページの地の色に合わせる
+        expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", DARK_BG)
+
+    # ---------- アプリ化（PWA） ----------
+
+    def test_tracker_works_offline_after_first_visit(self):
+        page = self.open("/clear-tracker/")
+        expect(page.locator('link[rel="manifest"]')).to_have_attribute("href", "manifest.webmanifest")
+        manifest = page.evaluate("fetch('manifest.webmanifest').then(r => r.json())")
+        self.assertEqual(manifest["display"], "standalone")
+        page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        page.reload()  # 初回はまだ Service Worker の管理下にないので、読み直して管理下に入れる
+        page.wait_for_function("!!navigator.serviceWorker.controller")
+        page.locator(".gcard", has_text="東方永夜抄").click()
+        page.locator('.cell[data-s="霊夢"][data-d="N"]').click()
+        page.get_by_role("radio", name="クリア").click()
+        page.get_by_role("button", name="完了").click()
+        self.wait_saved(page, "th08", "霊夢|N")
+
+        page.context.set_offline(True)
+        page.reload()
+        expect(page.locator("h1").first).to_have_text("東方クリア表")
+        expect(page.locator('.cell[data-s="霊夢"][data-d="N"]')).to_have_class("cell t1")
+        page.goto(self.base + "/clear-tracker/index.html")  # 同じページの別の URL もキャッシュから開ける
+        expect(page.locator(".gcard")).to_have_count(len(GAMES))
+        page.context.set_offline(False)
+
+    def seed(self, page: Page, *, first_days_ago: int, last_backup_days_ago: int | None, changed_days_ago: int = 0):
+        """記録 1 件と、記録やバックアップの日時（meta）を入れて読み直す。"""
+        rec = {"version": 1, "games": {"th06": {"cells": {"霊夢A|N": {"c": True, "cc": True}},
+                                                "hidden": {"shots": [], "diffs": []}, "skip": False}}}
+        meta = {"first": f"new Date(Date.now() - {first_days_ago} * 864e5).toISOString()",
+                "lastChange": f"new Date(Date.now() - {changed_days_ago} * 864e5).toISOString()"}
+        if last_backup_days_ago is not None:
+            meta["lastBackup"] = f"new Date(Date.now() - {last_backup_days_ago} * 864e5).toISOString()"
+        meta_js = "{" + ",".join(f"{k}: {v}" for k, v in meta.items()) + "}"
+        page.evaluate(f"localStorage.setItem({LOCAL_KEY!r}, {json.dumps(json.dumps(rec, ensure_ascii=False), ensure_ascii=False)});"
+                      f"localStorage.setItem({META_KEY!r}, JSON.stringify({meta_js}))")
+        page.reload()
+
+    def test_backup_reminder_when_never_backed_up(self):
+        page = self.open("/clear-tracker/")
+        self.seed(page, first_days_ago=20, last_backup_days_ago=None)
+        remind = page.locator(".notice.remind")
+        expect(remind).to_contain_text("まだバックアップがありません")
+        expect(page.locator("#lastBackup")).to_have_text("まだバックアップを保存していません。")
+        with page.expect_download() as dl:
+            remind.get_by_role("button", name="バックアップを保存").click()
+        self.assertRegex(dl.value.suggested_filename, r"^touhou_clear_backup_\d{4}-\d{2}-\d{2}\.json$")
+        expect(remind).to_have_count(0)
+        expect(page.locator(".notice")).to_contain_text("このブラウザに保存されます")
+        expect(page.locator("#lastBackup")).to_contain_text("（今日）")
+
+    def test_backup_reminder_counts_from_last_backup(self):
+        page = self.open("/clear-tracker/")
+        self.seed(page, first_days_ago=60, last_backup_days_ago=15)
+        expect(page.locator(".notice.remind")).to_contain_text("最後のバックアップから15日")
+        expect(page.locator("#lastBackup")).to_contain_text("（15日前）")
+        # 作品ページには出さない
+        page.locator(".gcard", has_text="東方紅魔郷").first.click()
+        expect(page.locator(".notice.remind")).to_have_count(0)
+
+    def test_no_backup_reminder_when_recent_or_unchanged(self):
+        page = self.open("/clear-tracker/")
+        for first, last, changed in ((5, None, 0), (60, 3, 0), (60, 30, 31)):
+            with self.subTest(first=first, last=last, changed=changed):
+                self.seed(page, first_days_ago=first, last_backup_days_ago=last, changed_days_ago=changed)
+                expect(page.locator(".gcard").first).to_be_visible()
+                expect(page.locator(".notice.remind")).to_have_count(0)
+
+    def test_existing_records_start_backup_clock(self):
+        """この機能より前から記録している人は、開いた日を起点にする（いきなり催促しない）。"""
+        page = self.open("/clear-tracker/")
+        rec = {"version": 1, "games": {"th06": {"cells": {"霊夢A|N": {"c": True}}, "hidden": {"shots": [], "diffs": []}, "skip": False}}}
+        page.evaluate(f"localStorage.setItem({LOCAL_KEY!r}, {json.dumps(json.dumps(rec, ensure_ascii=False), ensure_ascii=False)})")
+        page.reload()
+        expect(page.locator(".notice.remind")).to_have_count(0)
+        meta = page.evaluate(f"JSON.parse(localStorage.getItem({META_KEY!r}))")
+        self.assertEqual(meta["first"], meta["lastChange"])
+
+    def test_app_section_in_browser(self):
+        page = self.open("/clear-tracker/")
+        expect(page.locator("#appSec")).to_contain_text("アプリとして使う")
 
     # ---------- スマホ幅 ----------
 

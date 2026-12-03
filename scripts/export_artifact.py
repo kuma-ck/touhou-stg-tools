@@ -6,6 +6,7 @@
 
 アーティファクトは公開時に <!doctype>・<html>・<head>・<body> と charset / viewport
 を自動で付けるため、それらを取り除いた本文だけを渡す必要がある。
+<head> の <!-- pwa:begin --> 〜 <!-- pwa:end -->（manifest やアイコンへのリンク）も取り除く。
 
 使い方:
     uv run scripts/export_artifact.py clear-tracker   # -> dist/clear-tracker.html
@@ -26,6 +27,8 @@ def to_artifact(html: str) -> str:
     if not head or not body:
         raise ValueError("<head> と <body> が見つかりません")
     head_inner = re.sub(r'<meta\s+(charset|name="viewport")[^>]*>\s*', "", head.group(1), flags=re.I)
+    # アプリ化の設定（manifest・アイコン）は同じフォルダのファイルを指すので、アーティファクトでは使えない
+    head_inner = re.sub(r"<!-- pwa:begin.*?<!-- pwa:end -->\s*", "", head_inner, flags=re.S)
     return head_inner.strip() + "\n\n" + body.group(1).strip() + "\n"
 
 

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>東方クリア表</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<!-- pwa:begin（アプリとして使うための設定。アーティファクトへの書き出しでは取り除く） -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="">
+<!-- pwa:end -->
 <!-- design:begin -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -233,6 +239,8 @@ button:disabled{cursor:default;opacity:.55}
 .datacard{padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 .datacard p{margin:0;font-size:.8rem;color:var(--muted)}
 .row-btns{display:flex;flex-wrap:wrap;gap:8px}
+.notice.remind{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);box-shadow:inset 3px 0 0 var(--warn)}
+.notice.remind span{flex:1 1 16em}
 .confirm{background:var(--surface-2);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:.86rem}
 /* detail */
 .back{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:40px;padding:8px 16px 8px 10px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow);color:var(--ink);text-decoration:none;font-size:.85rem;font-weight:700}
@@ -400,7 +408,7 @@ function status(t,k){const el=$("#status");el.dataset.k=k||"";el.querySelector("
 function readLocal(){try{const j=JSON.parse(localStorage.getItem(LOCAL_KEY)||"null");return j&&j.games&&typeof j.games==="object"?j.games:{}}catch(_){return null}}
 let localTimer=null;
 function writeLocal(){clearTimeout(localTimer);status("保存中","busy");localTimer=setTimeout(()=>{
-  try{localStorage.setItem(LOCAL_KEY,JSON.stringify({version:1,games:store}));status("この端末に保存済み","ok")}
+  try{localStorage.setItem(LOCAL_KEY,JSON.stringify({version:1,games:store}));status("この端末に保存済み","ok");touchMeta();askPersist()}
   catch(_){status("このブラウザには保存できません","err")}},250)}
 function save(gid,delay){if(!writable())return;if(mode==="local")return writeLocal();dirty.add(gid);clearTimeout(timers[gid]);status("保存中","busy");timers[gid]=setTimeout(()=>flush(gid),delay??400)}
 async function flush(gid){
@@ -419,7 +427,9 @@ async function flush(gid){
 /* ---------- overview ---------- */
 function bestByDiff(g){const out={};for(const d of g.diffs){let t=0;if(!gdoc(g.id).hidden.diffs.includes(d))for(const s of visShots(g,d))t=Math.max(t,tier(cell(g.id,s,d)));out[d]=t}return out}
 function countGame(g){let n=0,done=0,any=0;for(const d of visDiffs(g))for(const s of visShots(g,d)){n++;const t=tier(cell(g.id,s,d));if(t>=2)done++;if(t>0)any++}return{n,done,any}}
-function notice(){if(!loaded)return"";
+function notice(remind){if(!loaded)return"";
+  const bi=remind&&backupInfo();
+  if(bi&&bi.due)return`<div class="notice remind" role="status"><span>${bi.last?`最後のバックアップから${bi.days}日たち、その後も記録が増えています。`:`記録を付け始めて${bi.days}日たちましたが、まだバックアップがありません。`}ブラウザのデータが消えたときや機種変更に備えて、控えを保存しておきましょう。</span><button type="button" class="btn primary sm" id="bkNow">バックアップを保存</button></div>`;
   if(mode==="local")return`<div class="notice">記録はこのブラウザに保存されます。他の端末とは同期しないので、移すときや念のための控えには「バックアップを保存」を使ってください。</div>`;
   if(mode==="none"||!db)return`<div class="notice">この画面では記録を保存できません。表示のみです。</div>`;
   if(readOnly)return`<div class="notice">閲覧のみの権限で開いています。</div>`;return""}
@@ -445,7 +455,7 @@ function renderOverview(){
     :`<div class="empty">作品を開いてマスをタップすると記録できます。達成した記録がここに新しい順で並びます。</div>`;
   const confirm=pendingRestore?`<div class="confirm" role="alert"><div><b>${esc(pendingRestore.when)}</b> のバックアップ(${pendingRestore.n}作品分)で、今の記録をすべて置き換えます。</div><div class="row-btns"><button type="button" class="btn primary" id="doRestore">置き換える</button><button type="button" class="btn" id="cancelRestore">やめる</button></div></div>`:"";
   $("#view").innerHTML=`
-  ${notice()}
+  ${notice(true)}
   <section class="card hero"><div class="ring" style="--p:${P};--c:var(--accent)"><span class="num">${P}%<small>NO CONTINUE</small></span></div>
     <div class="stats"><div class="stat"><b class="num">${D}<small> / ${N}</small></b><span>ノーコン以上</span></div><div class="stat"><b class="num">${B}</b><span>縛り達成</span></div><div class="stat"><b class="num">${started}<small> / ${active}</small></b><span>着手した作品</span></div></div></section>
   <div class="row-btns"><a class="btn primary" href="#share">SNS用の画像を作る</a></div>
@@ -454,8 +464,10 @@ function renderOverview(){
   <section class="sec"><h2>最近の達成</h2><div class="card">${recent}</div></section>
   <section class="sec"><h2>データ</h2><div class="card datacard">
     <p>バックアップは全記録を1つのファイルに保存します。同じファイルから復元できます。CSVはPythonなどでの集計用です。</p>
+    ${lastBackupLine()}
     <div class="row-btns"><button type="button" class="btn" id="bkBtn">バックアップを保存</button>${!writable()?"":`<button type="button" class="btn" id="rsBtn">バックアップから復元</button>`}<button type="button" class="btn" id="csvBtn">CSVで書き出す</button></div>
     ${confirm}</div></section>
+  ${appSection()}
   ${FOOT}`;
 }
 
@@ -592,8 +604,41 @@ function exportCsv(){
 }
 function exportBackup(){
   const games={};for(const g of GAMES)if(store[g.id])games[g.id]=clone(gdoc(g.id));
-  offer("touhou_clear_backup_"+today()+".json",JSON.stringify({app:"touhou-clear",version:1,exportedAt:new Date().toISOString(),games},null,1),"バックアップを保存しました");
+  offer("touhou_clear_backup_"+today()+".json",JSON.stringify({app:"touhou-clear",version:1,exportedAt:new Date().toISOString(),games},null,1),"バックアップを保存しました")
+    .then(()=>{if(mode!=="local")return;writeMeta({lastBackup:new Date().toISOString()});if(onOverview())render(true)});
 }
+
+/* ---------- バックアップの催促とアプリ化（このブラウザに保存するときだけ） ---------- */
+/* 記録とは別のキーに、最初と最後に記録を変えた日時・最後にバックアップした日時を持つ（ISO 文字列） */
+const META_KEY="touhou-stg-tools:clear-tracker:meta", REMIND_DAYS=14;
+function readMeta(){try{const j=JSON.parse(localStorage.getItem(META_KEY)||"null");return j&&typeof j==="object"&&!Array.isArray(j)?j:{}}catch(_){return{}}}
+function writeMeta(patch){try{localStorage.setItem(META_KEY,JSON.stringify(Object.assign(readMeta(),patch)))}catch(_){}}
+function touchMeta(){const now=new Date().toISOString();writeMeta(readMeta().first?{lastChange:now}:{first:now,lastChange:now})}
+const hasRecords=()=>Object.values(store).some(d=>d&&d.cells&&Object.keys(d.cells).length);
+const ms=v=>Date.parse(v||"")||0;
+const fmtDay=t=>new Date(t).toLocaleDateString("ja-JP");
+/* due: 記録があり、最後のバックアップ（なければ記録を付け始めた日）から REMIND_DAYS 日以上たち、その後に記録を変えている */
+function backupInfo(){if(mode!=="local")return null;const m=readMeta(),last=ms(m.lastBackup),since=last||ms(m.first);
+  const days=since?Math.floor((Date.now()-since)/864e5):0;
+  return{last,days,due:!!since&&days>=REMIND_DAYS&&ms(m.lastChange)>last&&hasRecords()}}
+function lastBackupLine(){const bi=backupInfo();if(!bi)return"";
+  return`<p id="lastBackup">${bi.last?`最後のバックアップ: ${fmtDay(bi.last)}（${bi.days?bi.days+"日前":"今日"}）`:"まだバックアップを保存していません。"}</p>`}
+const onOverview=()=>!curGame()&&shareGid()===null;
+let installEv=null, persisted=false, persistAsked=false;
+const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+function appSection(){if(IN_CLAUDE)return"";
+  const keep=persisted?"この端末では、記録をブラウザが自動で消さない設定になっています。":"";
+  let body;
+  if(standalone())body=`<p>アプリとして開いています。一度開いた後はオフラインでも使えます。${keep}</p>`;
+  else if(installEv)body=`<p>ホーム画面やアプリ一覧に追加すると、アプリのように開けて、オフラインでも使えます。${keep}</p><div class="row-btns"><button type="button" class="btn" id="instBtn">アプリとして追加</button></div>`;
+  else if(isIOS())body=`<p>Safari の共有ボタンから「ホーム画面に追加」を選ぶと、アプリのように開けて、オフラインでも使えます。ホーム画面から開くと、しばらく使わなくても記録が消されにくくなります。${keep}</p>`;
+  else body=`<p>ブラウザのメニューの「アプリをインストール」や「ホーム画面に追加」で、アプリのように開けます。一度開いた後はオフラインでも使えます。${keep}</p>`;
+  return`<section class="sec" id="appSec"><h2>アプリとして使う</h2><div class="card datacard">${body}</div></section>`}
+/* 記録が消されないようブラウザに頼む。Firefox は確認を出すので、記録が付いてから 1 回だけ頼む */
+function askPersist(){if(persistAsked||mode!=="local"||!hasRecords()||!(navigator.storage&&navigator.storage.persist))return;persistAsked=true;
+  navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{if(!!p===persisted)return;persisted=!!p;if(onOverview())render(true)}).catch(()=>{})}
+function syncThemeColor(){const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=getComputedStyle(document.body).backgroundColor}
 function sanitize(d){
   const out=emptyDoc();if(!d||typeof d!=="object")return out;
   if(d.cells&&typeof d.cells==="object"&&!Array.isArray(d.cells))for(const k in d.cells){const c=d.cells[k];if(c&&typeof c==="object"&&!Array.isArray(c))out.cells[String(k)]=JSON.parse(JSON.stringify(c))}
@@ -824,7 +869,8 @@ document.addEventListener("click",e=>{
   const t=e.target.closest("button,#scrim");if(!t)return;
   if(t.id==="scrim"||t.id==="closeSheet")return closeSheet();
   if(t.id==="csvBtn")return exportCsv();
-  if(t.id==="bkBtn")return exportBackup();
+  if(t.id==="bkBtn"||t.id==="bkNow")return exportBackup();
+  if(t.id==="instBtn"&&installEv){const ev=installEv;ev.prompt();return ev.userChoice.finally(()=>{installEv=null;if(onOverview())render(true)})}
   if(t.id==="rsBtn"){const f=$("#restoreFile");f.value="";return f.click()}
   if(t.id==="doRestore")return doRestore();
   if(t.id==="cancelRestore"){pendingRestore=null;return render(true)}
@@ -876,8 +922,19 @@ if(mode==="local"){
   else{Object.assign(store,saved);status("この端末に保存済み","ok")}
   window.addEventListener("storage",e=>{if(e.key!==LOCAL_KEY)return;const s=readLocal();if(!s)return;
     for(const k of Object.keys(store))delete store[k];Object.assign(store,s);render(true);syncSheet()});
+  // この機能より前から使っている人: 記録はあるのに日時がないので、今日を起点に数え始める
+  if(mode==="local"&&hasRecords()&&!readMeta().first){const now=new Date().toISOString();writeMeta({first:now,lastChange:now})}
+  askPersist();
 }
 render();
+
+/* アプリ化: オフライン用の Service Worker、ホーム画面への追加、ウィンドウ上端の色。アーティファクト内では使わない */
+if(!IN_CLAUDE){
+  syncThemeColor();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",syncThemeColor);
+  if("serviceWorker"in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{});
+  window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEv=e;if(onOverview())render(true)});
+  window.addEventListener("appinstalled",()=>{installEv=null;if(onOverview())render(true)});
+}
 
 if(mode==="claude")(async()=>{
   const c=window.claude;
