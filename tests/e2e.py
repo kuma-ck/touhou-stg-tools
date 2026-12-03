@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["playwright>=1.40"]
 # ///
-"""E2E テスト: ローカルに HTTP サーバーを立て、実際のブラウザで 3 ページを操作する。
+"""E2E テスト: ローカルに HTTP サーバーを立て、実際のブラウザで各ページを操作する。
 
     uv run tests/e2e.py
 
@@ -26,6 +26,21 @@ REPO = Path(__file__).resolve().parent.parent
 GAMES = json.loads((REPO / "data" / "games.json").read_text(encoding="utf-8"))["games"]
 GI = {g["id"]: g for g in GAMES}
 LOCAL_KEY = "touhou-stg-tools:clear-tracker:v1"
+TIER_KEY = "touhou-stg-tools:tier-list:v1"
+TIER_DUEL_KEY = "touhou-stg-tools:tier-list:duel:v1"
+TIERS = json.loads((REPO / "data" / "tierlist.json").read_text(encoding="utf-8"))
+GAME_ORDER = [g["id"] for g in GAMES]
+
+
+def tier_items(cat: str) -> dict[str, list[str]]:
+    """カテゴリの項目 id -> 登場する作品（games.json の順）。アプリと同じまとめ方。"""
+    out: dict[str, list[str]] = {}
+    for gid in GAME_ORDER:
+        for e in TIERS[cat].get(gid, []):
+            gs = out.setdefault(e["id"], [])
+            if gid not in gs:
+                gs.append(gid)
+    return out
 LIGHT_BG, DARK_BG = "rgb(243, 244, 249)", "rgb(10, 11, 17)"
 
 
@@ -81,15 +96,18 @@ class E2E(unittest.TestCase):
     def test_top_page(self):
         page = self.open("/")
         expect(page).to_have_title("touhou-stg-tools")
-        expect(page.locator(".tool")).to_have_count(3)
+        expect(page.locator(".tool")).to_have_count(4)
         expect(page.locator("style#design")).to_have_count(1)
-        expect(page.locator(".chip.accent")).to_have_text("公開中")
+        expect(page.locator(".chip.accent")).to_have_text(["公開中", "公開中"])
         self.assertEqual(self.bg(page), LIGHT_BG)
         page.get_by_role("link", name="デザインの見本").click()
         expect(page).to_have_url(self.base + "/design/")
         page.go_back()
-        page.locator("a.tool").click()
+        page.locator("a.tool", has_text="東方クリア表").click()
         expect(page.locator("h1")).to_have_text("東方クリア表")
+        page.go_back()
+        page.locator("a.tool", has_text="幻想郷ティア表").click()
+        expect(page.locator("h1")).to_have_text("幻想郷ティア表")
 
     def test_top_page_follows_dark_mode(self):
         page = self.open("/", scheme="dark")
@@ -99,7 +117,7 @@ class E2E(unittest.TestCase):
 
     def test_design_page_renders_tokens_and_games(self):
         page = self.open("/design/")
-        expect(page.locator("#colors .sw")).to_have_count(17)
+        expect(page.locator("#colors .sw")).to_have_count(26)
         expect(page.locator("#colors .sw .hex").first).to_have_text("#f3f4f9")
         expect(page.locator("#hues .hue")).to_have_count(len(GAMES))
         expect(page.locator("#space > div")).to_have_count(7)
@@ -346,14 +364,198 @@ class E2E(unittest.TestCase):
         page = self.open("/clear-tracker/#th08", scheme="dark")
         self.assertEqual(self.bg(page), DARK_BG)
 
+    # ---------- 幻想郷ティア表 ----------
+
+    def tier_saved(self, page: Page) -> dict:
+        return page.evaluate(f"JSON.parse(localStorage.getItem({TIER_KEY!r}) || 'null')")
+
+    def wait_tier(self, page: Page, pred: str):
+        """保存された並び（変数 j）が条件を満たすまで待つ。"""
+        page.wait_for_function(f"(() => {{ const j = JSON.parse(localStorage.getItem({TIER_KEY!r}) || 'null'); return !!j && ({pred}); }})()")
+
+    def test_tier_counts_and_filters(self):
+        chars = tier_items("characters")
+        page = self.open("/tier-list/")
+        expect(page.locator(".pill")).to_contain_text("この端末に保存済み")
+        for cat, key in (("c", "characters"), ("m", "songs"), ("s", "spellcards")):
+            expect(page.locator(f"#cat-{cat} small")).to_have_text(f"0 / {len(tier_items(key))}")
+        expect(page.locator("#pool .it")).to_have_count(len(chars))
+        expect(page.locator("#pool-count")).to_have_text(f"残り {len(chars)}件")
+        # 作品の絞り込みは初登場で分ける
+        page.locator("#games button", has_text="紅魔郷").click()
+        expect(page.locator("#pool .it")).to_have_count(sum(1 for g in chars.values() if g[0] == "th06"))
+        page.locator("#games button", has_text="すべて").click()
+        page.locator("#q").fill("チルノ")
+        expect(page.locator("#pool .it")).to_have_count(1)
+        expect(page.locator("#pool .it")).to_have_attribute("title", "紅魔郷・妖々夢・輝針城・天空璋｜2面ボス")  # 役は最初の登場のもの
+        page.locator("#q").fill("存在しない名前")
+        expect(page.locator("#pool .empty")).to_have_text("一致する項目がありません。")
+        # 弾幕は最初は紅魔郷に絞ってある。持ち主でも探せる
+        page.get_by_role("radio", name="弾幕").click()
+        expect(page.locator("#q")).to_have_value("")
+        expect(page.locator("#games [aria-pressed=true]")).to_contain_text("紅魔郷")
+        expect(page.locator("#pool .it")).to_have_count(sum(1 for g in tier_items("spellcards").values() if g[0] == "th06"))
+        page.locator("#games button", has_text="すべて").click()
+        owner = TIERS["spellcards"]["th20"][0]["owner"]
+        page.locator("#q").fill(owner)
+        expect(page.locator("#pool .it").first).to_contain_text(owner)
+
+    def test_tier_place_move_and_persist(self):
+        page = self.open("/tier-list/")
+        chip = page.locator('#pool .it[data-id="c4"]')  # チルノ
+        chip.click()
+        expect(chip).to_have_attribute("aria-pressed", "true")
+        bar = page.locator("#bar")
+        expect(bar).to_be_visible()
+        expect(page.locator("#bar-name")).to_have_text("チルノ")
+        bar.get_by_role("button", name="S", exact=True).click()
+        expect(bar).to_be_hidden()
+        s_row = page.locator('.tier[data-tier="t0"]')
+        expect(s_row.locator(".it")).to_have_text(["紅チルノ"])
+        expect(s_row.locator(".tlabel em")).to_have_text("1")
+        expect(page.locator("#cat-c small")).to_contain_text("1 / ")
+
+        # 選んだまま配置済みの項目をタップすると、その前に入る
+        page.locator('#pool .it[data-id="c0"]').click()
+        s_row.locator('.it[data-id="c4"]').click()
+        expect(s_row.locator(".it")).to_have_count(2)
+        self.assertEqual(s_row.locator(".it").evaluate_all("els => els.map(e => e.dataset.id)"), ["c0", "c4"])
+
+        # 段の空いているところをタップすると末尾に入る。未分類へも戻せる
+        s_row.locator('.it[data-id="c0"]').click()
+        page.locator('.tier[data-tier="t2"]').click()
+        expect(page.locator('.tier[data-tier="t2"] .it')).to_have_count(1)
+        page.locator('.tier[data-tier="t2"] .it').click()
+        page.get_by_role("button", name="未分類へ戻す").click()
+        expect(page.locator('#pool .it[data-id="c0"]')).to_have_count(1)
+
+        self.wait_tier(page, "j.c.rows.t0.join() === 'c4' && j.c.rows.t2.length === 0")
+        page.reload()
+        expect(page.locator('.tier[data-tier="t0"] .it')).to_have_text(["紅チルノ"])
+        expect(page.locator('#pool .it[data-id="c4"]')).to_have_count(0)
+
+    def test_tier_escape_cancels_selection(self):
+        page = self.open("/tier-list/")
+        page.locator("#pool .it").first.click()
+        expect(page.locator("#bar")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#bar")).to_be_hidden()
+
+    def test_tier_edit_preset_rename_delete(self):
+        page = self.open("/tier-list/")
+        page.locator('#pool .it[data-id="c4"]').click()
+        page.locator("#bar").get_by_role("button", name="D", exact=True).click()
+        page.get_by_role("button", name="ティアを編集").click()
+        edit = page.locator("#edit")
+        edit.locator(".preset", has_text="おみくじ").click()
+        expect(page.locator(".tlabel")).to_contain_text(["大吉", "吉", "中吉", "小吉", "末吉"])
+        expect(edit.locator(".preset", has_text="おみくじ")).to_have_attribute("aria-pressed", "true")
+        expect(edit.locator(".preset", has_text="弾幕の印象")).to_have_count(0)  # 弾幕のときだけ出る
+        name = edit.locator('input[data-tier="t0"]')
+        name.fill("殿堂")
+        name.press("Enter")
+        expect(page.locator('.tier[data-tier="t0"] .tlabel')).to_contain_text("殿堂")
+        # 色は 9 色を順に切り替える
+        edit.get_by_role("button", name="殿堂の色を切り替え").click()
+        self.wait_tier(page, "j.c.tiers[0].color === 1 && j.c.tiers[0].label === '殿堂'")
+        # 段を消すと、その段の項目は未分類に戻る
+        edit.get_by_role("button", name="末吉のティアを削除").click()
+        expect(page.locator(".tier")).to_have_count(4)
+        expect(page.locator('#pool .it[data-id="c4"]')).to_have_count(1)
+        edit.get_by_role("button", name="ティアを追加").click()
+        expect(page.locator(".tier")).to_have_count(5)
+        # リセットは確かめてから
+        edit.get_by_role("button", name="キャラをリセット").click()
+        edit.get_by_role("button", name="リセットする").click()
+        expect(page.locator(".tlabel")).to_contain_text(["S", "A", "B", "C", "D"])
+        self.wait_tier(page, "j.c.tiers.map(t => t.label).join() === 'S,A,B,C,D'")
+
+    def test_tier_export_text(self):
+        page = self.open("/tier-list/")
+        page.locator('#pool .it[data-id="c4"]').click()
+        page.locator("#bar").get_by_role("button", name="A", exact=True).click()
+        page.get_by_role("button", name="テキストで書き出す").click()
+        expect(page.locator("#out")).to_have_value("【東方 キャラ ティア表】\nS：—\nA：チルノ\nB：—\nC：—\nD：—")
+
+    def test_tier_duel_sorts_and_applies(self):
+        th20 = [i for i, g in tier_items("characters").items() if g[0] == "th20"]
+        page = self.open("/tier-list/")
+        page.get_by_role("button", name="2択で決める").click()
+        duel = page.locator("#duel")
+        duel.locator(".gf button", has_text="錦上京").click()
+        expect(duel.locator(".est")).to_contain_text(f"{len(th20)}件")
+        duel.get_by_role("button", name="はじめる").click()
+        expect(page.locator("#main-board")).to_be_hidden()
+        expect(duel.locator(".pick")).to_have_count(2)
+        # 1 回目は飛ばし、1 つ戻ってから、あとは常に左を選ぶ
+        duel.get_by_role("button", name="知らない・飛ばす").first.click()
+        duel.get_by_role("button", name="1つ戻る").click()
+        for _ in range(100):
+            if duel.locator(".pick").count() == 0:
+                break
+            page.keyboard.press("ArrowLeft")
+        expect(duel.locator("h2")).to_have_text("結果")
+        expect(duel.locator("li")).to_have_count(len(th20))
+        # 途中経過は保存され、反映すると消える
+        self.assertIsNotNone(page.evaluate(f"localStorage.getItem({TIER_DUEL_KEY!r})"))
+        duel.get_by_role("button", name="ティア表に反映").click()
+        expect(duel).to_be_hidden()
+        expect(page.locator(".tier .it")).to_have_count(len(th20))
+        self.wait_tier(page, f"Object.values(j.c.rows).flat().length === {len(th20)}")
+        self.assertIsNone(page.evaluate(f"localStorage.getItem({TIER_DUEL_KEY!r})"))
+        self.assertEqual(sorted(sum(self.tier_saved(page)["c"]["rows"].values(), [])), sorted(th20))
+
+    def test_tier_duel_can_resume(self):
+        page = self.open("/tier-list/")
+        page.get_by_role("radio", name="曲").click()
+        page.get_by_role("button", name="2択で決める").click()
+        duel = page.locator("#duel")
+        duel.locator(".gf button", has_text="紅魔郷").click()
+        duel.get_by_role("button", name="はじめる").click()
+        page.keyboard.press("ArrowRight")
+        duel.get_by_role("button", name="中断（あとで続き）").click()
+        expect(page.locator("#main-board")).to_be_visible()
+        page.reload()
+        page.get_by_role("button", name="2択で決める").click()
+        expect(duel.locator("h2")).to_have_text("途中の2択があります")
+        duel.get_by_role("button", name="続きから").click()
+        expect(duel.locator("h2")).to_have_text("曲・紅魔郷")
+        expect(page.get_by_role("radio", name="曲")).to_have_attribute("aria-checked", "true")
+
+    def test_tier_ignores_unknown_saved_items(self):
+        page = self.open("/tier-list/")
+        saved = {"version": 1, "c": {"tiers": [{"id": "x", "label": "最高", "color": 99}], "rows": {"x": ["c4", "nope", "m0", "c4"]}}}
+        page.evaluate(f"localStorage.setItem({TIER_KEY!r}, {json.dumps(json.dumps(saved, ensure_ascii=False), ensure_ascii=False)})")
+        page.reload()
+        expect(page.locator(".tier")).to_have_count(1)
+        expect(page.locator(".tier .it")).to_have_text(["紅チルノ"])
+        expect(page.locator(".tlabel")).to_have_attribute("style", "background:var(--tier-9)")
+
+    def test_tier_dark_mode(self):
+        page = self.open("/tier-list/", scheme="dark")
+        self.assertEqual(self.bg(page), DARK_BG)
+
     # ---------- スマホ幅 ----------
 
     def test_phone_width_has_no_horizontal_scroll(self):
-        for path in ("/", "/design/", "/clear-tracker/", "/clear-tracker/#th19"):
+        for path in ("/", "/design/", "/clear-tracker/", "/clear-tracker/#th19", "/tier-list/"):
             with self.subTest(path=path):
                 page = self.open(path, width=375, height=812)
                 page.wait_for_load_state("networkidle")
                 self.assert_no_horizontal_scroll(page)
+
+    def test_phone_width_tier_list(self):
+        page = self.open("/tier-list/", width=375, height=812)
+        page.get_by_role("radio", name="弾幕").click()
+        page.locator("#games button", has_text="すべて").click()
+        page.locator("#pool .it").first.click()
+        expect(page.locator("#bar")).to_be_in_viewport()
+        self.assert_no_horizontal_scroll(page)
+        page.locator("#bar-cancel").click()
+        page.get_by_role("button", name="2択で決める").click()
+        page.get_by_role("button", name="はじめる").click()
+        expect(page.locator("#duel .pick")).to_have_count(2)
+        self.assert_no_horizontal_scroll(page)
 
     def test_phone_width_sheet_fits(self):
         page = self.open("/clear-tracker/#th08", width=375, height=812)

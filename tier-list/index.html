@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>幻想郷ティア表</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- design:begin -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+2:wght@400;500;700;800&family=Outfit:wght@500;600;700;800&display=swap">
+<style id="design">
+/* ==========================================================================
+   デザイントークン（全ツール共通の値）
+   ここが正。各ツールの HTML へは scripts/sync_data.py で埋め込む。
+   ライトの値を :root に、ダークの値を @media のブロックに書く。
+   明示的に data-theme="dark" を選んだとき用の同じブロックは sync_data.py が作る。
+   ========================================================================== */
+:root{
+  /* 面と文字 */
+  --bg:#f3f4f9;          /* ページの地 */
+  --surface:#ffffff;     /* カードの面 */
+  --surface-2:#eceef6;   /* カードの中の一段沈んだ面（ボタン、入力欄、未記録のマス） */
+  --ink:#10131f;         /* 本文 */
+  --muted:#5d6480;       /* 補足・ラベル */
+  --line:#e1e4ee;        /* 区切り線 */
+
+  /* アクセント（主ボタン、選択中、フォーカス枠） */
+  --accent:#5856ef;
+  --accent-ink:#ffffff;  /* アクセントの上に載せる文字 */
+
+  /* 状態（保存済み・処理中・エラー）。アクセントとは別に使う */
+  --ok:#1a9e6a; --warn:#b07800; --err:#c73838;
+
+  /* 達成段階: クリア < ノーコン < NB/NM < NMNB */
+  --t1:#dde1f1; --t1-fg:#38405f;   /* クリア（マス） */
+  --t1-bar:#8f98cd;                 /* クリア（棒グラフと、その凡例。マスの色だと背景に溶けるため一段濃い） */
+  --t2:#5856ef;                     /* ノーコン */
+  --t3:#c2338f; --t3-fg:#ffffff;   /* NB / NM（ダークでは明るいピンクに濃い文字） */
+  --t4a:#f6b443; --t4b:#ee6a3a; --t4-fg:#2a1405;  /* NMNB（グラデーション） */
+  --on:#ffffff;                     /* t2 の上の文字 */
+
+  /* 作品のテーマ色: oklch(var(--theme-l) var(--theme-c) var(--h))。--h は games.json の hue。
+     OKLCH は人の目の明るさに合わせた表し方なので、色相が違っても文字の読みやすさがそろう */
+  --theme-l:.52; --theme-c:.14;   /* 明るさ・鮮やかさ（白いカードの上でコントラスト比 4.8 以上） */
+  --ring-track:#e5e7f1;  /* 進捗リングの未達部分 */
+
+  /* ティア表の段の色（利用者が段ごとに 9 色から選ぶ。上に載せる文字は --tier-ink） */
+  --tier-1:#ff8a8a; --tier-2:#ffbd80; --tier-3:#ffdc7a; --tier-4:#c3ef84; --tier-5:#85e8bf;
+  --tier-6:#8cc3ff; --tier-7:#aca8ff; --tier-8:#f7a4dd; --tier-9:#cfd1dc;
+  --tier-ink:#1b1a22;
+
+  /* 影と幕 */
+  --shadow:0 1px 2px rgba(16,19,31,.05),0 10px 28px -16px rgba(16,19,31,.18);
+  --scrim:rgba(10,12,20,.42);
+
+  /* 書体: 和文と UI は M PLUS 2、数字と英字の見出しは Outfit */
+  --f-ui:"M PLUS 2","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --f-num:"Outfit","M PLUS 2",system-ui,sans-serif;
+
+  /* 文字サイズ（本文は 15px） */
+  --fs-xs:.72rem;   /* 注記、凡例、チップ */
+  --fs-sm:.8rem;    /* 補足文 */
+  --fs-md:.88rem;   /* ボタン、小さめの本文 */
+  --fs-lg:1.1rem;   /* カードの見出し */
+  --fs-xl:1.45rem;  /* 大きな数値 */
+  --fs-2xl:1.9rem;  /* ページの見出し */
+
+  /* 余白（4px 刻み） */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:28px; --sp-7:40px;
+
+  /* 角丸 */
+  --r-sm:10px;      /* 小さな部品の中の選択肢 */
+  --r-md:14px;      /* 入力欄、お知らせ */
+  --r-lg:20px;      /* カード */
+  --r-full:999px;   /* ボタン、チップ */
+
+  /* 動き */
+  --ease-out:cubic-bezier(.2,.8,.2,1);
+  --dur-fast:.15s;
+
+  /* ページ幅 */
+  --wrap-w:820px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0a0b11; --surface:#13151e; --surface-2:#1c1f2c; --ink:#eceef7; --muted:#8b91a9; --line:#252a3a;
+  --accent:#8a89ff; --accent-ink:#0a0b11;
+  --ok:#36c48a; --warn:#f0b33a; --err:#f06464;
+  --t1:#2a2f46; --t1-fg:#d0d5ef; --t1-bar:#4b5480; --t2:#5654e6; --t3:#e266b8; --t3-fg:#22061a; --t4a:#f7bd55; --t4b:#f07b46; --t4-fg:#2a1405; --on:#ffffff;
+  --theme-l:.72; --theme-c:.13; --ring-track:#232739;
+  --tier-1:#e77373; --tier-2:#e9a364; --tier-3:#e3c35b; --tier-4:#a2d266; --tier-5:#62cba0;
+  --tier-6:#6aa5e6; --tier-7:#8f8bf0; --tier-8:#de82c2; --tier-9:#9a9db0; --tier-ink:#14131b;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 32px -18px rgba(0,0,0,.7);
+  --scrim:rgba(0,0,0,.6);
+  color-scheme:dark;
+}}
+
+:root[data-theme="dark"]{
+  --bg:#0a0b11; --surface:#13151e; --surface-2:#1c1f2c; --ink:#eceef7; --muted:#8b91a9; --line:#252a3a;
+  --accent:#8a89ff; --accent-ink:#0a0b11;
+  --ok:#36c48a; --warn:#f0b33a; --err:#f06464;
+  --t1:#2a2f46; --t1-fg:#d0d5ef; --t1-bar:#4b5480; --t2:#5654e6; --t3:#e266b8; --t3-fg:#22061a; --t4a:#f7bd55; --t4b:#f07b46; --t4-fg:#2a1405; --on:#ffffff;
+  --theme-l:.72; --theme-c:.13; --ring-track:#232739;
+  --tier-1:#e77373; --tier-2:#e9a364; --tier-3:#e3c35b; --tier-4:#a2d266; --tier-5:#62cba0;
+  --tier-6:#6aa5e6; --tier-7:#8f8bf0; --tier-8:#de82c2; --tier-9:#9a9db0; --tier-ink:#14131b;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 32px -18px rgba(0,0,0,.7);
+  --scrim:rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+
+/* ==========================================================================
+   共通の部品（tokens.css の値だけを使う）
+   ツール固有の見た目は各ツールの <style> に書く。ここより後に書くので上書きできる。
+   ========================================================================== */
+
+/* 土台 */
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.6;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+.wrap{max-width:var(--wrap-w);margin:0 auto;padding-block:var(--sp-5) var(--sp-7);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:var(--sp-5)}
+h1,h2,h3{margin:0;text-wrap:balance}
+h1{font-size:var(--fs-2xl);font-weight:800;letter-spacing:-.01em;line-height:1.2}
+h2{font-size:1rem;font-weight:800;letter-spacing:.01em}
+.eyebrow{font-family:var(--f-num);font-size:var(--fs-xs);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:disabled{cursor:default;opacity:.55}
+:is(button,a,input,textarea,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* カード: 面を分けたいものだけに使う */
+.card{background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow)}
+
+/* ボタン */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-full);background:var(--surface-2);font-weight:700;font-size:var(--fs-md);text-decoration:none;color:var(--ink)}
+.btn:hover:not(:disabled){filter:brightness(.97)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.danger{background:transparent;color:var(--err);padding-inline:6px}
+
+/* チップ: 短いラベル（公開中、達成段階など） */
+.chip{display:inline-block;font-family:var(--f-num);font-size:var(--fs-xs);font-weight:700;line-height:1.6;padding:3px 10px;border-radius:var(--r-full);background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.chip.accent{background:var(--accent);color:var(--accent-ink)}
+
+/* 状態表示: data-k に ok / busy / err */
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:var(--r-full);background:var(--surface);box-shadow:var(--shadow);font-size:.76rem;color:var(--muted);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill[data-k="ok"] i{background:var(--ok)}
+.pill[data-k="busy"] i{background:var(--warn)}
+.pill[data-k="err"] i{background:var(--err)}
+
+/* お知らせ */
+.notice{background:var(--surface-2);border-radius:var(--r-md);padding:10px 14px;font-size:.85rem}
+
+/* 入力欄 */
+.field{display:flex;flex-direction:column}
+.field input,.field textarea,.field select{font:inherit;font-size:16px;color:var(--ink);background:var(--surface-2);border:1px solid transparent;border-radius:var(--r-md);padding:10px 12px;width:100%}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent);outline:none}
+.field textarea{min-height:72px;resize:vertical}
+.lbl{font-size:.74rem;font-weight:700;color:var(--muted);letter-spacing:.04em;margin-bottom:6px}
+
+/* 切り替え（どれか 1 つを選ぶ）: button[role=radio][aria-checked] を並べる */
+.seg{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;background:var(--surface-2);border-radius:var(--r-md);padding:var(--sp-1);gap:var(--sp-1)}
+.seg button{min-height:42px;border-radius:var(--r-sm);font-weight:700;font-size:.9rem;color:var(--muted)}
+.seg button[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+
+/* オン/オフ（いくつでも選べる）: button[aria-pressed] の中に .ck */
+.togs{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.tog{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:42px;padding:8px 14px 8px 10px;border-radius:var(--r-full);background:var(--surface-2);font-weight:700;font-size:var(--fs-md)}
+.tog .ck{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none}
+.tog .ck svg{width:12px;height:12px;opacity:0}
+.tog[aria-pressed="true"] .ck{border-color:transparent;background:var(--accent);color:var(--accent-ink)}
+.tog[aria-pressed="true"] .ck svg{opacity:1}
+
+/* 進捗リング: --p に 0〜100、--c に色、--sz に大きさ、--th に太さ */
+.ring{--p:0;--c:var(--accent);flex:none;width:var(--sz,56px);height:var(--sz,56px);border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--ring-track) 0)}
+.ring>span{width:calc(100% - var(--th,8px));height:calc(100% - var(--th,8px));border-radius:50%;background:var(--surface);display:grid;place-items:center;font-family:var(--f-num);font-weight:700;line-height:1}
+
+/* ページ末尾の注記（二次創作の表記を必ず入れる） */
+.foot{font-size:var(--fs-xs);color:var(--muted);line-height:1.7;padding-top:var(--sp-3);border-top:1px solid var(--line)}
+.foot a{color:inherit}
+</style>
+<!-- design:end -->
+<style>
+/* Layout: one column workbench — category switch, tier board, toolbar, unplaced pool; a bar fixed to the bottom places the tapped item */
+/* 共通のトークンと部品は上の design 区間（design/*.css）。ここにはティア表固有のものだけを書く */
+[hidden]{display:none!important}
+body{--wrap-w:980px}
+body.barred .wrap{padding-bottom:200px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--sp-3)}
+.top h1{margin-top:var(--sp-1)}
+.seg button{line-height:1.3}
+.seg small{display:block;font-family:var(--f-num);font-size:var(--fs-xs);font-weight:600;color:var(--muted)}
+.toolbar{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.sec{display:flex;flex-direction:column;gap:var(--sp-3)}
+.sec-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-2)}
+.sec-h h2 span{font-family:var(--f-num);font-size:var(--fs-sm);font-weight:600;color:var(--muted);margin-left:var(--sp-2)}
+.hint,.note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.empty{color:var(--muted);font-size:var(--fs-md);padding:var(--sp-1);margin:0}
+
+/* ティア表 */
+.board{overflow:hidden}
+.tier{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:60px;border-top:1px solid var(--line)}
+.tier:first-child{border-top:0}
+.tlabel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--sp-2) var(--sp-1);color:var(--tier-ink);font-weight:800;font-size:var(--fs-xl);line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.tlabel.long{font-size:var(--fs-sm)}
+.tlabel em{font-family:var(--f-num);font-style:normal;font-weight:600;font-size:var(--fs-xs);opacity:.7;margin-top:2px}
+.titems{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;padding:var(--sp-2);min-width:0}
+.armed{cursor:pointer}
+.armed .titems{background:repeating-linear-gradient(135deg,transparent 0 10px,color-mix(in srgb,var(--accent) 7%,transparent) 10px 20px)}
+.tier.drop .titems,.pool.drop{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+
+/* 項目（キャラ・曲・弾幕） */
+.it{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px 5px 5px;border-radius:var(--r-sm);background:var(--surface-2);font-size:var(--fs-md);font-weight:500;line-height:1.3;text-align:left;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.it b{flex:none;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 3px;border-radius:calc(var(--r-sm) - 4px);background:var(--surface);color:var(--muted);font-size:var(--fs-xs);font-weight:800}
+.it .t{min-width:0;overflow-wrap:anywhere}
+.it .o{display:block;font-size:var(--fs-xs);color:var(--muted)}
+.it[aria-pressed="true"]{background:var(--surface);box-shadow:0 0 0 2px var(--accent)}
+.it.dragging{opacity:.4}
+
+/* 未分類 */
+.gf{display:flex;gap:6px;overflow-x:auto;padding-bottom:var(--sp-1);scrollbar-width:thin}
+.gf button{flex:none;min-height:36px;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-full);background:var(--surface-2);font-weight:700;font-size:var(--fs-md);white-space:nowrap}
+.gf button small{font-family:var(--f-num);font-size:var(--fs-xs);color:var(--muted);margin-left:var(--sp-1)}
+.gf button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.gf button[aria-pressed="true"] small{color:inherit;opacity:.75}
+.pool{display:flex;flex-wrap:wrap;gap:6px;padding:var(--sp-3);min-height:72px;align-content:flex-start}
+
+/* 置き場所を選ぶバー */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);box-shadow:var(--shadow);padding-top:var(--sp-3);padding-bottom:calc(var(--sp-3) + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bar-in{max-width:var(--wrap-w);margin:0 auto;display:flex;flex-direction:column;gap:var(--sp-2)}
+.bar-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);font-size:var(--fs-md)}
+.bar-top strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-tiers{display:flex;gap:6px;overflow-x:auto}
+.bar-tiers button{flex:none;min-width:48px;min-height:44px;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);color:var(--tier-ink);font-weight:800;font-size:var(--fs-lg)}
+.bar-tiers button[aria-current="true"]{box-shadow:inset 0 0 0 3px var(--ink)}
+.bar-tiers button.ghost{background:var(--surface-2);color:var(--ink);font-size:var(--fs-md);font-weight:700}
+
+/* パネル（ティアの編集・書き出し・2択） */
+.panel{padding:var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-3)}
+.panel p{margin:0}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.preset{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;background:var(--surface-2);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);min-width:0}
+.preset strong{font-size:var(--fs-md)}
+.preset span{font-size:var(--fs-xs);color:var(--muted);overflow-wrap:anywhere}
+.preset[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent)}
+.erow{display:flex;gap:6px;align-items:center}
+.erow input{flex:1 1 auto;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--surface-2);border:1px solid transparent;border-radius:var(--r-sm);padding:var(--sp-2) var(--sp-3)}
+.erow input:focus{border-color:var(--accent);outline:none}
+.sw{flex:none;width:38px;height:38px;border-radius:var(--r-sm);box-shadow:inset 0 0 0 1px var(--line)}
+.ibtn{flex:none;width:38px;height:38px;border-radius:var(--r-sm);background:var(--surface-2);font-weight:700}
+.confirm{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;font-size:var(--fs-md)}
+.duel-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--sp-2)}
+.progress{height:6px;background:var(--surface-2);border-radius:var(--r-full);overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent)}
+.q{font-size:var(--fs-xl);font-weight:800;text-align:center;margin:var(--sp-1) 0 0}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3)}
+.pickw{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);min-width:0}
+.pick{align-self:stretch;min-height:150px;border-radius:var(--r-lg);background:var(--surface-2);padding:var(--sp-4) var(--sp-3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-2);text-align:center;touch-action:manipulation}
+.pick:hover{box-shadow:0 0 0 2px var(--accent)}
+.pick .nm{font-weight:800;font-size:var(--fs-lg);line-height:1.35;overflow-wrap:anywhere}
+.pick .meta{font-size:var(--fs-xs);color:var(--muted);overflow-wrap:anywhere}
+.skip{color:var(--muted);font-size:var(--fs-sm);text-decoration:underline;padding:var(--sp-1)}
+.row-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);justify-content:center}
+.check{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-md)}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.est{font-family:var(--f-num);font-size:var(--fs-md);color:var(--muted);font-variant-numeric:tabular-nums;margin:0}
+.res{display:flex;flex-direction:column;gap:var(--sp-2)}
+.res-g{display:grid;grid-template-columns:52px minmax(0,1fr);border-radius:var(--r-md);overflow:hidden;background:var(--surface-2)}
+.res-g .tl{display:grid;place-items:center;padding:var(--sp-1);color:var(--tier-ink);font-weight:800;font-size:var(--fs-lg);text-align:center;overflow-wrap:anywhere}
+.res-g ol{margin:0;padding:var(--sp-2) var(--sp-3) var(--sp-2) 38px;font-size:var(--fs-md);min-width:0}
+.res-g li{overflow-wrap:anywhere}
+@media (min-width:720px){.tier{grid-template-columns:84px minmax(0,1fr)}.tlabel{font-size:var(--fs-2xl)}}
+@media (prefers-reduced-motion:no-preference){.it{transition:box-shadow var(--dur-fast) var(--ease-out)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Touhou Project · Tier list</div>
+      <h1>幻想郷ティア表</h1>
+    </div>
+    <div class="pill" id="status" data-k="busy" aria-live="polite"><i></i><span>読み込み中</span></div>
+  </header>
+
+  <div class="seg" role="radiogroup" aria-label="ランク付けするもの" id="cats">
+    <button type="button" role="radio" id="cat-c" data-cat="c" aria-checked="true">キャラ<small></small></button>
+    <button type="button" role="radio" id="cat-m" data-cat="m" aria-checked="false">曲<small></small></button>
+    <button type="button" role="radio" id="cat-s" data-cat="s" aria-checked="false">弾幕<small></small></button>
+  </div>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <section class="card panel" id="duel" aria-label="2択で決める" hidden></section>
+
+  <section class="sec" id="main-board">
+    <div class="card board" id="board"></div>
+    <div class="toolbar">
+      <button type="button" class="btn primary" id="btn-duel">2択で決める</button>
+      <button type="button" class="btn" id="btn-edit" aria-expanded="false">ティアを編集</button>
+      <button type="button" class="btn" id="btn-text">テキストで書き出す</button>
+    </div>
+    <div class="card panel" id="edit" hidden></div>
+    <div class="card panel" id="export" hidden>
+      <div class="field"><textarea id="out" rows="7" readonly aria-label="書き出したテキスト"></textarea></div>
+      <div class="toolbar"><button type="button" class="btn primary" id="btn-copy">コピー</button><button type="button" class="btn" id="btn-close-ex">閉じる</button><span class="note" id="copy-note" aria-live="polite"></span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="main-pool">
+    <div class="sec-h"><h2>未分類<span id="pool-count"></span></h2><p class="hint">項目をタップ → 下のバーでティアを選ぶ。選んだまま配置済みの項目をタップすると、その前に入ります。PC はドラッグでも動かせます。</p></div>
+    <div class="gf" id="games" aria-label="作品（初登場）で絞り込み"></div>
+    <div class="field"><input id="q" type="search" placeholder="名前で絞り込み" autocomplete="off" aria-label="名前で絞り込み"></div>
+    <div class="card pool" id="pool"></div>
+  </section>
+
+  <footer class="foot">東方Projectの二次創作による非公式ファンツールです。上海アリス幻樂団とは関係ありません。ゲームの画像・音声は使っていません。<br>作品は初登場で分けています。項目の誤りや抜けは <a href="https://github.com/kuma-ck/touhou-stg-tools/issues" target="_blank" rel="noopener">Issue</a> で教えてください。ソースコード: <a href="https://github.com/kuma-ck/touhou-stg-tools" target="_blank" rel="noopener">kuma-ck/touhou-stg-tools</a></footer>
+</div>
+
+<div class="bar" id="bar" hidden>
+  <div class="bar-in">
+    <div class="bar-top"><strong id="bar-name"></strong><button type="button" class="btn" id="bar-cancel">選択解除</button></div>
+    <div class="bar-tiers" id="bar-tiers" aria-label="置くティア"></div>
+  </div>
+</div>
+
+<!-- data:games:begin -->
+<script type="application/json" id="data-games">{"$comment":"東方Project原作STG（整数作品）の作品・機体・難易度マスタ。各ツールへは scripts/sync_data.py で埋め込む。","difficultyNames":{"E":"Easy","N":"Normal","H":"Hard","L":"Lunatic","Ex":"Extra","Ph":"Phantasm"},"games":[{"id":"th06","no":"06","title":"東方紅魔郷","titleEn":"the Embodiment of Scarlet Devil","year":2002,"hue":352,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢A","霊夢B","魔理沙A","魔理沙B"]},{"id":"th07","no":"07","title":"東方妖々夢","titleEn":"Perfect Cherry Blossom","year":2003,"hue":328,"difficulties":["E","N","H","L","Ex","Ph"],"shots":["霊夢A","霊夢B","魔理沙A","魔理沙B","咲夜A","咲夜B"]},{"id":"th08","no":"08","title":"東方永夜抄","titleEn":"Imperishable Night","year":2004,"hue":236,"difficulties":["E","N","H","L","Ex"],"shots":["結界組","詠唱組","紅魔組","幽冥組","霊夢","紫","魔理沙","アリス","咲夜","レミリア","妖夢","幽々子"],"flags":["Final A","Final B"]},{"id":"th09","no":"09","title":"東方花映塚","titleEn":"Phantasmagoria of Flower View","year":2005,"hue":88,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢","魔理沙","咲夜","妖夢","鈴仙","チルノ","リリカ","メルラン","ルナサ","ミスティア","てゐ","文","メディスン","幽香","小町","映姫"]},{"id":"th10","no":"10","title":"東方風神録","titleEn":"Mountain of Faith","year":2007,"hue":18,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢A","霊夢B","霊夢C","魔理沙A","魔理沙B","魔理沙C"]},{"id":"th11","no":"11","title":"東方地霊殿","titleEn":"Subterranean Animism","year":2008,"hue":28,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢×紫","霊夢×萃香","霊夢×文","魔理沙×アリス","魔理沙×パチュリー","魔理沙×にとり"]},{"id":"th12","no":"12","title":"東方星蓮船","titleEn":"Undefined Fantastic Object","year":2009,"hue":200,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢A","霊夢B","魔理沙A","魔理沙B","早苗A","早苗B"]},{"id":"th13","no":"13","title":"東方神霊廟","titleEn":"Ten Desires","year":2011,"hue":276,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢","魔理沙","早苗","妖夢"]},{"id":"th14","no":"14","title":"東方輝針城","titleEn":"Double Dealing Character","year":2013,"hue":44,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢A","霊夢B","魔理沙A","魔理沙B","咲夜A","咲夜B"]},{"id":"th15","no":"15","title":"東方紺珠伝","titleEn":"Legacy of Lunatic Kingdom","year":2015,"hue":216,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢","魔理沙","早苗","鈴仙"],"flags":["完全無欠モード"]},{"id":"th16","no":"16","title":"東方天空璋","titleEn":"Hidden Star in Four Seasons","year":2017,"hue":162,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢(春)","霊夢(夏)","霊夢(秋)","霊夢(冬)","チルノ(春)","チルノ(夏)","チルノ(秋)","チルノ(冬)","文(春)","文(夏)","文(秋)","文(冬)","魔理沙(春)","魔理沙(夏)","魔理沙(秋)","魔理沙(冬)"],"exShots":["霊夢(土用)","チルノ(土用)","文(土用)","魔理沙(土用)"]},{"id":"th17","no":"17","title":"東方鬼形獣","titleEn":"Wily Beast and Weakest Creature","year":2019,"hue":128,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢(狼)","霊夢(獺)","霊夢(鷲)","魔理沙(狼)","魔理沙(獺)","魔理沙(鷲)","妖夢(狼)","妖夢(獺)","妖夢(鷲)"]},{"id":"th18","no":"18","title":"東方虹龍洞","titleEn":"Unconnected Marketeers","year":2021,"hue":300,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢","魔理沙","咲夜","早苗"]},{"id":"th19","no":"19","title":"東方獣王園","titleEn":"Unfinished Dream of All Living Ghost","year":2023,"hue":176,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢","魔理沙","早苗","藍","あうん","ナズーリン","清蘭","燐","典","マミゾウ","八千慧","早鬼","尤魔","萃香","美天","慧ノ子","ちやり","日狭美","残無"]},{"id":"th20","no":"20","title":"東方錦上京","titleEn":"Fossilized Wonders","year":2025,"hue":36,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢","魔理沙"]},{"id":"nc06","no":"NC","title":"東方紅魔郷:New Classic","titleEn":"リメイク版(New Classic版)","year":2026,"remakeOf":"th06","hue":4,"difficulties":["E","N","H","L","Ex"],"shots":["霊夢A","霊夢B","魔理沙A","魔理沙B"]}]}</script>
+<!-- data:games:end -->
+<!-- data:tierlist:begin -->
+<script type="application/json" id="data-tierlist">{"$comment":"幻想郷ティア表の項目（作品 id → 項目の配列）。id は保存済みの並びが参照するので変えない。新しい項目は id なしで足して sync_data.py --assign-ids を実行する。","characters":{"th06":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c2","name":"ルーミア","role":"1面中ボス"},{"id":"c2","name":"ルーミア","role":"1面ボス"},{"id":"c3","name":"大妖精","role":"2面中ボス"},{"id":"c4","name":"チルノ","role":"2面ボス"},{"id":"c5","name":"紅美鈴","role":"3面中ボス"},{"id":"c5","name":"紅美鈴","role":"3面ボス"},{"id":"c6","name":"小悪魔","role":"4面中ボス"},{"id":"c7","name":"パチュリー・ノーレッジ","role":"4面ボス"},{"id":"c8","name":"十六夜咲夜","role":"5面中ボス"},{"id":"c8","name":"十六夜咲夜","role":"5面ボス"},{"id":"c8","name":"十六夜咲夜","role":"6面中ボス"},{"id":"c9","name":"レミリア・スカーレット","role":"6面ボス"},{"id":"c7","name":"パチュリー・ノーレッジ","role":"EX中ボス"},{"id":"c10","name":"フランドール・スカーレット","role":"EXボス"}],"th07":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c8","name":"十六夜咲夜","role":"自機"},{"id":"c4","name":"チルノ","role":"1面中ボス"},{"id":"c11","name":"レティ・ホワイトロック","role":"1面ボス"},{"id":"c12","name":"橙","role":"2面中ボス"},{"id":"c12","name":"橙","role":"2面ボス"},{"id":"c13","name":"アリス・マーガトロイド","role":"3面中ボス"},{"id":"c13","name":"アリス・マーガトロイド","role":"3面ボス"},{"id":"c14","name":"リリーホワイト","role":"4面中ボス"},{"id":"c15","name":"ルナサ・プリズムリバー","role":"4面ボス"},{"id":"c16","name":"メルラン・プリズムリバー","role":"4面ボス"},{"id":"c17","name":"リリカ・プリズムリバー","role":"4面ボス"},{"id":"c18","name":"魂魄妖夢","role":"5面中ボス"},{"id":"c18","name":"魂魄妖夢","role":"5面ボス"},{"id":"c18","name":"魂魄妖夢","role":"6面中ボス"},{"id":"c19","name":"西行寺幽々子","role":"6面ボス"},{"id":"c12","name":"橙","role":"EX中ボス"},{"id":"c20","name":"八雲藍","role":"EXボス"},{"id":"c20","name":"八雲藍","role":"PH中ボス"},{"id":"c21","name":"八雲紫","role":"PHボス"}],"th08":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c21","name":"八雲紫","role":"相方"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c13","name":"アリス・マーガトロイド","role":"相方"},{"id":"c8","name":"十六夜咲夜","role":"自機"},{"id":"c9","name":"レミリア・スカーレット","role":"相方"},{"id":"c18","name":"魂魄妖夢","role":"自機"},{"id":"c19","name":"西行寺幽々子","role":"相方"},{"id":"c22","name":"リグル・ナイトバグ","role":"1面中ボス"},{"id":"c22","name":"リグル・ナイトバグ","role":"1面ボス"},{"id":"c23","name":"ミスティア・ローレライ","role":"2面中ボス"},{"id":"c23","name":"ミスティア・ローレライ","role":"2面ボス"},{"id":"c24","name":"上白沢慧音","role":"3面中ボス"},{"id":"c24","name":"上白沢慧音","role":"3面ボス"},{"id":"c0","name":"博麗霊夢","role":"4面中ボス"},{"id":"c0","name":"博麗霊夢","role":"4面ボス"},{"id":"c1","name":"霧雨魔理沙","role":"4面中ボス"},{"id":"c1","name":"霧雨魔理沙","role":"4面ボス"},{"id":"c25","name":"因幡てゐ","role":"5面中ボス"},{"id":"c26","name":"鈴仙・優曇華院・イナバ","role":"5面ボス"},{"id":"c27","name":"八意永琳","role":"6面中ボス"},{"id":"c27","name":"八意永琳","role":"6A面ボス"},{"id":"c28","name":"蓬莱山輝夜","role":"6B面ボス"},{"id":"c24","name":"上白沢慧音","role":"EX中ボス"},{"id":"c29","name":"藤原妹紅","role":"EXボス"}],"th10":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c30","name":"秋静葉","role":"1面中ボス"},{"id":"c31","name":"秋穣子","role":"1面ボス"},{"id":"c32","name":"鍵山雛","role":"2面中ボス"},{"id":"c32","name":"鍵山雛","role":"2面ボス"},{"id":"c33","name":"河城にとり","role":"3面中ボス"},{"id":"c33","name":"河城にとり","role":"3面ボス"},{"id":"c34","name":"犬走椛","role":"4面中ボス"},{"id":"c35","name":"射命丸文","role":"4面ボス"},{"id":"c36","name":"東風谷早苗","role":"5面中ボス"},{"id":"c36","name":"東風谷早苗","role":"5面ボス"},{"id":"c37","name":"八坂神奈子","role":"6面ボス"},{"id":"c37","name":"八坂神奈子","role":"EX中ボス"},{"id":"c38","name":"洩矢諏訪子","role":"EXボス"}],"th11":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c21","name":"八雲紫","role":"サポート"},{"id":"c39","name":"伊吹萃香","role":"サポート"},{"id":"c35","name":"射命丸文","role":"サポート"},{"id":"c13","name":"アリス・マーガトロイド","role":"サポート"},{"id":"c7","name":"パチュリー・ノーレッジ","role":"サポート"},{"id":"c33","name":"河城にとり","role":"サポート"},{"id":"c40","name":"キスメ","role":"1面中ボス"},{"id":"c41","name":"黒谷ヤマメ","role":"1面ボス"},{"id":"c42","name":"水橋パルスィ","role":"2面中ボス"},{"id":"c42","name":"水橋パルスィ","role":"2面ボス"},{"id":"c43","name":"星熊勇儀","role":"3面中ボス"},{"id":"c43","name":"星熊勇儀","role":"3面ボス"},{"id":"c44","name":"火焔猫燐","role":"4面中ボス"},{"id":"c45","name":"古明地さとり","role":"4面ボス"},{"id":"c44","name":"火焔猫燐","role":"5面中ボス"},{"id":"c44","name":"火焔猫燐","role":"5面ボス"},{"id":"c44","name":"火焔猫燐","role":"6面中ボス"},{"id":"c46","name":"霊烏路空","role":"6面ボス"},{"id":"c36","name":"東風谷早苗","role":"EX中ボス"},{"id":"c47","name":"古明地こいし","role":"EXボス"}],"th12":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c36","name":"東風谷早苗","role":"自機"},{"id":"c48","name":"ナズーリン","role":"1面中ボス"},{"id":"c48","name":"ナズーリン","role":"1面ボス"},{"id":"c49","name":"多々良小傘","role":"2面中ボス"},{"id":"c49","name":"多々良小傘","role":"2面ボス"},{"id":"c50","name":"雲居一輪","role":"3面中ボス"},{"id":"c51","name":"雲山","role":"3面中ボス"},{"id":"c50","name":"雲居一輪","role":"3面ボス"},{"id":"c51","name":"雲山","role":"3面ボス"},{"id":"c52","name":"封獣ぬえ","role":"4面中ボス"},{"id":"c53","name":"村紗水蜜","role":"4面ボス"},{"id":"c48","name":"ナズーリン","role":"5面中ボス"},{"id":"c54","name":"寅丸星","role":"5面ボス"},{"id":"c52","name":"封獣ぬえ","role":"6面中ボス"},{"id":"c55","name":"聖白蓮","role":"6面ボス"},{"id":"c49","name":"多々良小傘","role":"EX中ボス"},{"id":"c52","name":"封獣ぬえ","role":"EXボス"}],"th13":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c36","name":"東風谷早苗","role":"自機"},{"id":"c18","name":"魂魄妖夢","role":"自機"},{"id":"c19","name":"西行寺幽々子","role":"1面ボス"},{"id":"c56","name":"幽谷響子","role":"2面中ボス"},{"id":"c56","name":"幽谷響子","role":"2面ボス"},{"id":"c49","name":"多々良小傘","role":"3面中ボス"},{"id":"c57","name":"宮古芳香","role":"3面ボス"},{"id":"c58","name":"霍青娥","role":"4面中ボス"},{"id":"c58","name":"霍青娥","role":"4面ボス"},{"id":"c57","name":"宮古芳香","role":"4面ボス"},{"id":"c59","name":"蘇我屠自古","role":"5面中ボス"},{"id":"c60","name":"物部布都","role":"5面ボス"},{"id":"c61","name":"豊聡耳神子","role":"6面ボス"},{"id":"c52","name":"封獣ぬえ","role":"EX中ボス"},{"id":"c62","name":"二ッ岩マミゾウ","role":"EXボス"}],"th14":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c8","name":"十六夜咲夜","role":"自機"},{"id":"c4","name":"チルノ","role":"1面中ボス"},{"id":"c63","name":"わかさぎ姫","role":"1面ボス"},{"id":"c64","name":"赤蛮奇","role":"2面中ボス"},{"id":"c64","name":"赤蛮奇","role":"2面ボス"},{"id":"c65","name":"今泉影狼","role":"3面中ボス"},{"id":"c65","name":"今泉影狼","role":"3面ボス"},{"id":"c66","name":"九十九八橋","role":"4面中ボス"},{"id":"c67","name":"九十九弁々","role":"4面ボス"},{"id":"c67","name":"九十九弁々","role":"4面中ボス"},{"id":"c66","name":"九十九八橋","role":"4面ボス"},{"id":"c68","name":"鬼人正邪","role":"5面中ボス"},{"id":"c68","name":"鬼人正邪","role":"5面ボス"},{"id":"c68","name":"鬼人正邪","role":"6面中ボス"},{"id":"c69","name":"少名針妙丸","role":"6面ボス"},{"id":"c67","name":"九十九弁々","role":"EX中ボス"},{"id":"c66","name":"九十九八橋","role":"EX中ボス"},{"id":"c70","name":"堀川雷鼓","role":"EXボス"}],"th15":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c36","name":"東風谷早苗","role":"自機"},{"id":"c26","name":"鈴仙・優曇華院・イナバ","role":"自機"},{"id":"c71","name":"清蘭","role":"1面中ボス"},{"id":"c71","name":"清蘭","role":"1面ボス"},{"id":"c72","name":"鈴瑚","role":"2面中ボス"},{"id":"c72","name":"鈴瑚","role":"2面ボス"},{"id":"c73","name":"ドレミー・スイート","role":"3面中ボス"},{"id":"c73","name":"ドレミー・スイート","role":"3面ボス"},{"id":"c74","name":"稀神サグメ","role":"4面中ボス"},{"id":"c74","name":"稀神サグメ","role":"4面ボス"},{"id":"c75","name":"クラウンピース","role":"5面ボス"},{"id":"c76","name":"純狐","role":"6面ボス"},{"id":"c73","name":"ドレミー・スイート","role":"EX中ボス"},{"id":"c77","name":"ヘカーティア・ラピスラズリ","role":"EXボス"},{"id":"c76","name":"純狐","role":"EXボス"}],"th16":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c35","name":"射命丸文","role":"自機"},{"id":"c4","name":"チルノ","role":"自機"},{"id":"c78","name":"エタニティラルバ","role":"1面中ボス"},{"id":"c78","name":"エタニティラルバ","role":"1面ボス"},{"id":"c79","name":"坂田ネムノ","role":"2面中ボス"},{"id":"c79","name":"坂田ネムノ","role":"2面ボス"},{"id":"c14","name":"リリーホワイト","role":"3面中ボス"},{"id":"c80","name":"高麗野あうん","role":"3面ボス"},{"id":"c81","name":"丁礼田舞","role":"4面中ボス"},{"id":"c82","name":"矢田寺成美","role":"4面ボス"},{"id":"c83","name":"爾子田里乃","role":"5面中ボス"},{"id":"c83","name":"爾子田里乃","role":"5面ボス"},{"id":"c81","name":"丁礼田舞","role":"5面ボス"},{"id":"c84","name":"摩多羅隠岐奈","role":"6面ボス"},{"id":"c83","name":"爾子田里乃","role":"EX中ボス"},{"id":"c81","name":"丁礼田舞","role":"EX中ボス"},{"id":"c84","name":"摩多羅隠岐奈","role":"EXボス"}],"th17":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c18","name":"魂魄妖夢","role":"自機"},{"id":"c85","name":"戎瓔花","role":"1面中ボス"},{"id":"c85","name":"戎瓔花","role":"1面ボス"},{"id":"c86","name":"牛崎潤美","role":"2面中ボス"},{"id":"c86","name":"牛崎潤美","role":"2面ボス"},{"id":"c87","name":"庭渡久侘歌","role":"3面中ボス"},{"id":"c87","name":"庭渡久侘歌","role":"3面ボス"},{"id":"c88","name":"吉弔八千慧","role":"4面中ボス"},{"id":"c88","name":"吉弔八千慧","role":"4面ボス"},{"id":"c89","name":"杖刀偶磨弓","role":"5面中ボス"},{"id":"c89","name":"杖刀偶磨弓","role":"5面ボス"},{"id":"c89","name":"杖刀偶磨弓","role":"6面中ボス"},{"id":"c90","name":"埴安神袿姫","role":"6面ボス"},{"id":"c87","name":"庭渡久侘歌","role":"EX中ボス"},{"id":"c91","name":"驪駒早鬼","role":"EXボス"}],"th18":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c8","name":"十六夜咲夜","role":"自機"},{"id":"c36","name":"東風谷早苗","role":"自機"},{"id":"c92","name":"豪徳寺ミケ","role":"1面中ボス"},{"id":"c92","name":"豪徳寺ミケ","role":"1面ボス"},{"id":"c93","name":"山城たかね","role":"2面中ボス"},{"id":"c93","name":"山城たかね","role":"2面ボス"},{"id":"c94","name":"駒草山如","role":"3面中ボス"},{"id":"c94","name":"駒草山如","role":"3面ボス"},{"id":"c95","name":"玉造魅須丸","role":"4面ボス"},{"id":"c96","name":"菅牧典","role":"5面中ボス"},{"id":"c97","name":"飯綱丸龍","role":"5面ボス"},{"id":"c96","name":"菅牧典","role":"6面中ボス"},{"id":"c98","name":"天弓千亦","role":"6面ボス"},{"id":"c96","name":"菅牧典","role":"EX中ボス"},{"id":"c99","name":"姫虫百々世","role":"EXボス"}],"th19":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c36","name":"東風谷早苗","role":"自機"},{"id":"c20","name":"八雲藍","role":"自機"},{"id":"c80","name":"高麗野あうん","role":"自機"},{"id":"c48","name":"ナズーリン","role":"自機"},{"id":"c71","name":"清蘭","role":"自機"},{"id":"c44","name":"火焔猫燐","role":"自機"},{"id":"c96","name":"菅牧典","role":"自機"},{"id":"c62","name":"二ッ岩マミゾウ","role":"自機"},{"id":"c88","name":"吉弔八千慧","role":"自機"},{"id":"c91","name":"驪駒早鬼","role":"自機"},{"id":"c100","name":"饕餮尤魔","role":"自機"},{"id":"c39","name":"伊吹萃香","role":"自機"},{"id":"c101","name":"孫美天","role":"自機"},{"id":"c102","name":"三頭慧ノ子","role":"自機"},{"id":"c103","name":"天火人ちやり","role":"自機"},{"id":"c104","name":"豫母都日狭美","role":"自機"},{"id":"c105","name":"日白残無","role":"自機"}],"th20":[{"id":"c0","name":"博麗霊夢","role":"自機"},{"id":"c1","name":"霧雨魔理沙","role":"自機"},{"id":"c106","name":"塵塚ウバメ","role":"1面中ボス"},{"id":"c106","name":"塵塚ウバメ","role":"1面ボス"},{"id":"c107","name":"封獣チミ","role":"2面中ボス"},{"id":"c107","name":"封獣チミ","role":"2面ボス"},{"id":"c108","name":"道神馴子","role":"3面ボス"},{"id":"c109","name":"ユイマン・浅間","role":"4面ボス"},{"id":"c110","name":"綿月豊姫","role":"5面ボス"},{"id":"c111","name":"磐永阿梨夜","role":"6面ボス"},{"id":"c109","name":"ユイマン・浅間","role":"EX中ボス"},{"id":"c112","name":"渡里ニナ","role":"EXボス"}]},"songs":{"th06":[{"id":"m0","name":"赤より紅い夢"},{"id":"m1","name":"ほおずきみたいに紅い魂"},{"id":"m2","name":"妖魔夜行"},{"id":"m3","name":"ルーネイトエルフ"},{"id":"m4","name":"おてんば恋娘"},{"id":"m5","name":"上海紅茶館 〜 Chinese Tea"},{"id":"m6","name":"明治十七年の上海アリス"},{"id":"m7","name":"ヴワル魔法図書館"},{"id":"m8","name":"ラクトガール 〜 少女密室"},{"id":"m9","name":"メイドと血の懐中時計"},{"id":"m10","name":"月時計 〜 ルナ・ダイアル"},{"id":"m11","name":"ツェペシュの幼き末裔"},{"id":"m12","name":"亡き王女の為のセプテット"},{"id":"m13","name":"魔法少女達の百年祭"},{"id":"m14","name":"U.N.オーエンは彼女なのか？"},{"id":"m15","name":"紅より儚い永遠"},{"id":"m16","name":"紅楼 〜 Eastern Dream..."}],"th07":[{"id":"m17","name":"妖々夢 〜 Snow or Cherry Petal"},{"id":"m18","name":"無何有の郷 〜 Deep Mountain"},{"id":"m19","name":"クリスタライズシルバー"},{"id":"m20","name":"遠野幻想物語"},{"id":"m21","name":"ティアオイエツォン (withered leaf)"},{"id":"m22","name":"ブクレシュティの人形師"},{"id":"m23","name":"人形裁判 〜 人の形弄びし少女"},{"id":"m24","name":"天空の花の都"},{"id":"m25","name":"幽霊楽団 〜 Phantom Ensemble"},{"id":"m26","name":"東方妖々夢 〜 Ancient Temple"},{"id":"m27","name":"広有射怪鳥事 〜 Till When?"},{"id":"m28","name":"アルティメットトゥルース"},{"id":"m29","name":"幽雅に咲かせ、墨染の桜 〜 Border of Life"},{"id":"m30","name":"ボーダーオブライフ"},{"id":"m31","name":"妖々跋扈"},{"id":"m32","name":"少女幻葬 〜 Necro-Fantasy"},{"id":"m33","name":"妖々跋扈 〜 Who done it!"},{"id":"m34","name":"ネクロファンタジア"},{"id":"m35","name":"春風の夢"},{"id":"m36","name":"さくらさくら 〜 Japanize Dream..."}],"th08":[{"id":"m37","name":"永夜抄 〜 Eastern Night."},{"id":"m38","name":"幻視の夜 〜 Ghostly Eyes"},{"id":"m39","name":"蠢々秋月 〜 Mooned Insect"},{"id":"m40","name":"夜雀の歌声 〜 Night Bird"},{"id":"m41","name":"もう歌しか聞こえない"},{"id":"m42","name":"懐かしき東方の血 〜 Old World"},{"id":"m43","name":"プレインエイジア"},{"id":"m44","name":"永夜の報い 〜 Imperishable Night."},{"id":"m45","name":"少女綺想曲 〜 Dream Battle"},{"id":"m46","name":"恋色マスタースパーク"},{"id":"m47","name":"シンデレラケージ 〜 Kagome-Kagome"},{"id":"m48","name":"狂気の瞳 〜 Invisible Full Moon"},{"id":"m49","name":"ヴォヤージュ1969"},{"id":"m50","name":"千年幻想郷 〜 History of the Moon"},{"id":"m51","name":"竹取飛翔 〜 Lunatic Princess"},{"id":"m52","name":"ヴォヤージュ1970"},{"id":"m53","name":"エクステンドアッシュ 〜 蓬莱人"},{"id":"m54","name":"月まで届け、不死の煙"},{"id":"m55","name":"月見草"},{"id":"m56","name":"Eternal Dream 〜 幽玄の槭樹"},{"id":"m57","name":"東方妖怪小町"}],"th10":[{"id":"m58","name":"封印されし神々"},{"id":"m59","name":"人恋し神様 〜 Romantic Fall"},{"id":"m60","name":"稲田姫様に叱られるから"},{"id":"m61","name":"厄神様の通り道 〜 Dark Road"},{"id":"m62","name":"運命のダークサイド"},{"id":"m63","name":"神々が恋した幻想郷"},{"id":"m64","name":"芥川龍之介の河童 〜 Candid Friend"},{"id":"m65","name":"フォールオブフォール 〜 秋めく滝"},{"id":"m66","name":"妖怪の山 〜 Mysterious Mountain"},{"id":"m67","name":"少女が見た日本の原風景"},{"id":"m68","name":"信仰は儚き人間の為に"},{"id":"m69","name":"御柱の墓場 〜 Grave of Being"},{"id":"m70","name":"神さびた古戦場 〜 Suwa Foughten Field"},{"id":"m71","name":"明日ハレの日、ケの昨日"},{"id":"m72","name":"ネイティブフェイス"},{"id":"m73","name":"麓の神社"},{"id":"m74","name":"神は恵みの雨を降らす 〜 Sylphid Dream"},{"id":"m75","name":"プレイヤーズスコア"}],"th11":[{"id":"m76","name":"地霊達の起床"},{"id":"m77","name":"暗闇の風穴"},{"id":"m78","name":"封じられた妖怪 〜 Lost Place"},{"id":"m79","name":"渡る者の途絶えた橋"},{"id":"m80","name":"緑眼のジェラシー"},{"id":"m81","name":"旧地獄街道を行く"},{"id":"m82","name":"華のさかづき大江山"},{"id":"m83","name":"ハートフェルトファンシー"},{"id":"m84","name":"少女さとり 〜 3rd eye"},{"id":"m85","name":"廃獄ララバイ"},{"id":"m86","name":"死体旅行 〜 Be of good cheer!"},{"id":"m87","name":"業火マントル"},{"id":"m88","name":"霊知の太陽信仰 〜 Nuclear Fusion"},{"id":"m89","name":"ラストリモート"},{"id":"m90","name":"ハルトマンの妖怪少女"},{"id":"m91","name":"地霊達の帰宅"},{"id":"m92","name":"エネルギー黎明 〜 Future Dream..."}],"th12":[{"id":"m93","name":"青空の影"},{"id":"m94","name":"春の湊に"},{"id":"m95","name":"小さな小さな賢将"},{"id":"m96","name":"閉ざせし雲の通い路"},{"id":"m97","name":"万年置き傘にご注意を"},{"id":"m98","name":"スカイルーイン"},{"id":"m99","name":"時代親父とハイカラ少女"},{"id":"m100","name":"幽霊客船の時空を越えた旅"},{"id":"m101","name":"キャプテン・ムラサ"},{"id":"m102","name":"魔界地方都市エソテリア"},{"id":"m103","name":"虎柄の毘沙門天"},{"id":"m104","name":"法界の火"},{"id":"m105","name":"感情の摩天楼 〜 Cosmic Mind"},{"id":"m106","name":"夜空のユーフォーロマンス"},{"id":"m107","name":"平安のエイリアン"},{"id":"m108","name":"妖怪寺"},{"id":"m109","name":"空の帰り道 〜 Sky Dream"}],"th13":[{"id":"m110","name":"欲深き霊魂"},{"id":"m111","name":"死霊の夜桜"},{"id":"m112","name":"ゴーストリード"},{"id":"m113","name":"妖怪寺へようこそ"},{"id":"m114","name":"門前の妖怪小娘"},{"id":"m115","name":"素敵な墓場で暮しましょ"},{"id":"m116","name":"リジッドパラダイス"},{"id":"m117","name":"デザイアドライブ"},{"id":"m118","name":"古きユアンシェン"},{"id":"m119","name":"夢殿大祀廟"},{"id":"m120","name":"大神神話伝"},{"id":"m121","name":"小さな欲望の星空"},{"id":"m122","name":"聖徳伝説 〜 True Administrator"},{"id":"m123","name":"妖怪裏参道"},{"id":"m124","name":"佐渡の二ッ岩"},{"id":"m125","name":"神社の新しい風"},{"id":"m126","name":"デザイアドリーム"}],"th14":[{"id":"m127","name":"不思議なお祓い棒"},{"id":"m128","name":"ミストレイク"},{"id":"m129","name":"秘境のマーメイド"},{"id":"m130","name":"運河を行き交う人妖"},{"id":"m131","name":"柳の下のデュラハン"},{"id":"m132","name":"満月の竹林"},{"id":"m133","name":"孤独なウェアウルフ"},{"id":"m134","name":"マジカルストーム"},{"id":"m135","name":"幻想浄瑠璃"},{"id":"m136","name":"空中に沈む輝針城"},{"id":"m137","name":"リバースイデオロギー"},{"id":"m138","name":"針小棒大の天守閣"},{"id":"m139","name":"輝く針の小人族 〜 Little Princess"},{"id":"m140","name":"魔力の雷雲"},{"id":"m141","name":"始原のビート 〜 Pristine Beat"},{"id":"m142","name":"小槌の魔力"},{"id":"m143","name":"不思議な不思議な道具達"}],"th15":[{"id":"m144","name":"宇宙巫女現る"},{"id":"m145","name":"忘れがたき、よすがの緑"},{"id":"m146","name":"兎は舞い降りた"},{"id":"m147","name":"湖は浄めの月光を映して"},{"id":"m148","name":"九月のパンプキン"},{"id":"m149","name":"宇宙を飛ぶ不思議な巫女"},{"id":"m150","name":"永遠の春夢"},{"id":"m151","name":"凍り付いた永遠の都"},{"id":"m152","name":"逆転するホイールオブフォーチュン"},{"id":"m153","name":"遥か38万キロのボヤージュ"},{"id":"m154","name":"星条旗のピエロ"},{"id":"m155","name":"故郷の星が映る海"},{"id":"m156","name":"ピュアヒューリーズ〜心の在処"},{"id":"m157","name":"見た事も無い悪夢の世界"},{"id":"m158","name":"パンデモニックプラネット"},{"id":"m159","name":"神社から見える月"},{"id":"m160","name":"宇宙巫女帰還する"}],"th16":[{"id":"m161","name":"桜舞い散る天空"},{"id":"m162","name":"希望の星は青霄に昇る"},{"id":"m163","name":"真夏の妖精の夢"},{"id":"m164","name":"色無き風は妖怪の山に"},{"id":"m165","name":"山奥のエンカウンター"},{"id":"m166","name":"桜色の海を泳いで"},{"id":"m167","name":"一対の神獣"},{"id":"m168","name":"幻想のホワイトトラベラー"},{"id":"m169","name":"魔法の笠地蔵"},{"id":"m170","name":"禁断の扉の向こうは、この世かあの世か"},{"id":"m171","name":"クレイジーバックダンサーズ"},{"id":"m172","name":"イントゥ・バックドア"},{"id":"m173","name":"秘匿されたフォーシーズンズ"},{"id":"m174","name":"もうドアには入れない"},{"id":"m175","name":"秘神マターラ 〜 Hidden Star in All Seasons."},{"id":"m176","name":"不自然な自然"},{"id":"m177","name":"白い旅人"}],"th17":[{"id":"m178","name":"物言わぬ獣の霊"},{"id":"m179","name":"地蔵だけが知る哀嘆"},{"id":"m180","name":"ジェリーストーン"},{"id":"m181","name":"ロストリバー"},{"id":"m182","name":"石の赤子と水中の牛"},{"id":"m183","name":"不朽の曼珠沙華"},{"id":"m184","name":"セラフィックチキン"},{"id":"m185","name":"アンロケイテッドヘル"},{"id":"m186","name":"トータスドラゴン 〜 幸運と不運"},{"id":"m187","name":"ビーストメトロポリス"},{"id":"m188","name":"セラミックスの杖刀人"},{"id":"m189","name":"エレクトリックヘリテージ"},{"id":"m190","name":"偶像に世界を委ねて 〜 Idoratrize World"},{"id":"m191","name":"輝かしき弱肉強食の掟"},{"id":"m192","name":"聖徳太子のペガサス 〜 Dark Pegasus"},{"id":"m193","name":"畜生達の休息"},{"id":"m194","name":"地下からの帰還"}],"th18":[{"id":"m195","name":"虹の架かる幻想郷"},{"id":"m196","name":"妖異達の通り雨"},{"id":"m197","name":"大吉キトゥン"},{"id":"m198","name":"深緑に隠された断崖"},{"id":"m199","name":"バンデットリィテクノロジー"},{"id":"m200","name":"駒草咲くパーペチュアルスノー"},{"id":"m201","name":"スモーキングドラゴン"},{"id":"m202","name":"廃れゆく産業遺構"},{"id":"m203","name":"神代鉱石"},{"id":"m204","name":"待ちわびた逢魔が時"},{"id":"m205","name":"星降る天魔の山"},{"id":"m206","name":"ルナレインボー"},{"id":"m207","name":"あの賑やかな市場は今どこに 〜 Immemorial Marketeers"},{"id":"m208","name":"幻想の地下大線路網"},{"id":"m209","name":"龍王殺しのプリンセス"},{"id":"m210","name":"嵐の後の日曜日"},{"id":"m211","name":"虹色の世界"}],"th19":[{"id":"m212","name":"獣の知性"},{"id":"m213","name":"世界は可愛く出来ている"},{"id":"m214","name":"魔獣スクランブル"},{"id":"m215","name":"鬼は悠久の山に"},{"id":"m216","name":"タイニーシャングリラ"},{"id":"m217","name":"勇敢で有閑な妖獣"},{"id":"m218","name":"吸血怪獣チュパカブラ"},{"id":"m219","name":"振り向かない黄泉の道"},{"id":"m220","name":"逸脱者達の無礙光 〜 Kingdam of Nothingness."},{"id":"m67","name":"少女が見た日本の原風景"},{"id":"m33","name":"妖々跋扈 〜 Who done it!"},{"id":"m167","name":"一対の神獣"},{"id":"m94","name":"春の湊に"},{"id":"m145","name":"忘れがたき、よすがの緑"},{"id":"m86","name":"死体旅行 〜 Be of good cheer!"},{"id":"m204","name":"待ちわびた逢魔が時"},{"id":"m124","name":"佐渡の二ッ岩"},{"id":"m186","name":"トータスドラゴン 〜 幸運と不運"},{"id":"m192","name":"聖徳太子のペガサス 〜 Dark Pegasus"},{"id":"m221","name":"強欲な獣のメメント"},{"id":"m222","name":"獣王達の休息"},{"id":"m223","name":"獣に知性はあるか"}],"th20":[{"id":"m224","name":"錦の上の巫女"},{"id":"m225","name":"愛おしき塵の住処"},{"id":"m226","name":"例え世界から忘れられても"},{"id":"m227","name":"セイクリッドフォレスト"},{"id":"m228","name":"森にはお化けがいるよ"},{"id":"m229","name":"プレステ・ジョアンの黄金境"},{"id":"m230","name":"どうせなら命を賭けて謎を解け"},{"id":"m231","name":"フォーカラーラビリンス"},{"id":"m232","name":"鹿狩りのレミニセンス"},{"id":"m233","name":"記憶の深海に沈む少女"},{"id":"m234","name":"綿月のスペルカード 〜 神海戦"},{"id":"m235","name":"ピラミッドの神域"},{"id":"m236","name":"最後の一人は慣れているから 〜 Stone Goddess"},{"id":"m237","name":"ファンタスティックドリフト"},{"id":"m238","name":"二枚貝の上のハルシネーション"},{"id":"m239","name":"不変の日常"},{"id":"m240","name":"愛おしき日常"},{"id":"m241","name":"生と死のある世界へ"}]},"spellcards":{"th06":[{"id":"s0","name":"月符「ムーンライトレイ」"},{"id":"s1","name":"夜符「ナイトバード」"},{"id":"s2","name":"闇符「ディマーケイション」"},{"id":"s3","name":"氷符「アイシクルフォール」"},{"id":"s4","name":"雹符「ヘイルストーム」"},{"id":"s5","name":"凍符「パーフェクトフリーズ」"},{"id":"s6","name":"雪符「ダイアモンドブリザード」"},{"id":"s7","name":"華符「芳華絢爛」"},{"id":"s8","name":"華符「セラギネラ９」"},{"id":"s9","name":"虹符「彩虹の風鈴」"},{"id":"s10","name":"幻符「華想夢葛」"},{"id":"s11","name":"彩符「彩雨」"},{"id":"s12","name":"彩符「彩光乱舞」"},{"id":"s13","name":"彩符「極彩颱風」"},{"id":"s14","name":"火符「アグニシャイン」"},{"id":"s15","name":"水符「プリンセスウンディネ」"},{"id":"s16","name":"木符「シルフィホルン」"},{"id":"s17","name":"土符「レイジィトリリトン」"},{"id":"s18","name":"金符「メタルファティーグ」"},{"id":"s19","name":"火符「アグニシャイン上級」"},{"id":"s20","name":"木符「シルフィホルン上級」"},{"id":"s21","name":"土符「レイジィトリリトン上級」"},{"id":"s22","name":"火符「アグニレイディアンス」"},{"id":"s23","name":"水符「ベリーインレイク」"},{"id":"s24","name":"木符「グリーンストーム」"},{"id":"s25","name":"土符「トリリトンシェイク」"},{"id":"s26","name":"金符「シルバードラゴン」"},{"id":"s27","name":"火＆土符「ラーヴァクロムレク」"},{"id":"s28","name":"木＆火符「フォレストブレイズ」"},{"id":"s29","name":"水＆木符「ウォーターエルフ」"},{"id":"s30","name":"金＆水符「マーキュリポイズン」"},{"id":"s31","name":"土＆金符「エメラルドメガリス」"},{"id":"s32","name":"月符「サイレントセレナ」"},{"id":"s33","name":"日符「ロイヤルフレア」"},{"id":"s34","name":"火水木金土符「賢者の石」"},{"id":"s35","name":"奇術「ミスディレクション」"},{"id":"s36","name":"奇術「幻惑ミスディレクション」"},{"id":"s37","name":"幻在「クロックコープス」"},{"id":"s38","name":"幻象「ルナクロック」"},{"id":"s39","name":"メイド秘技「操りドール」"},{"id":"s40","name":"幻幽「ジャック・ザ・ルドビレ」"},{"id":"s41","name":"幻世「ザ・ワールド」"},{"id":"s42","name":"メイド秘技「殺人ドール」"},{"id":"s43","name":"奇術「エターナルミーク」"},{"id":"s44","name":"天罰「スターオブダビデ」"},{"id":"s45","name":"冥符「紅色の冥界」"},{"id":"s46","name":"呪詛「ブラド・ツェペシュの呪い」"},{"id":"s47","name":"紅符「スカーレットシュート」"},{"id":"s48","name":"「レッドマジック」"},{"id":"s49","name":"神罰「幼きデーモンロード」"},{"id":"s50","name":"獄符「千本の針の山」"},{"id":"s51","name":"神術「吸血鬼幻想」"},{"id":"s52","name":"紅符「スカーレットマイスタ」"},{"id":"s53","name":"「紅色の幻想郷」"},{"id":"s54","name":"禁忌「クランベリートラップ」"},{"id":"s55","name":"禁忌「レーヴァテイン」"},{"id":"s56","name":"禁忌「フォーオブアカインド」"},{"id":"s57","name":"禁忌「カゴメカゴメ」"},{"id":"s58","name":"禁忌「恋の迷路」"},{"id":"s59","name":"禁弾「スターボウブレイク」"},{"id":"s60","name":"禁弾「カタディオプトリック」"},{"id":"s61","name":"禁弾「過去を刻む時計」"},{"id":"s62","name":"秘弾「そして誰もいなくなるか？」"},{"id":"s63","name":"ＱＥＤ「４９５年の波紋」"}],"th07":[{"id":"s64","name":"霜符「フロストコラムス」"},{"id":"s65","name":"寒符「リンガリングコールド」"},{"id":"s66","name":"冬符「フラワーウィザラウェイ」"},{"id":"s67","name":"白符「アンデュレイションレイ」"},{"id":"s68","name":"怪符「テーブルターニング」"},{"id":"s69","name":"仙符「鳳凰卵」"},{"id":"s70","name":"仙符「鳳凰展翅」"},{"id":"s71","name":"式符「飛翔晴明」"},{"id":"s72","name":"陰陽「道満晴明」"},{"id":"s73","name":"陰陽「晴明大紋」"},{"id":"s74","name":"天符「天仙鳴動」"},{"id":"s75","name":"翔符「飛翔韋駄天」"},{"id":"s76","name":"童符「護法天童乱舞」"},{"id":"s77","name":"仙符「屍解永遠」"},{"id":"s78","name":"鬼符「鬼門金神」"},{"id":"s79","name":"方符「奇門遁甲」"},{"id":"s80","name":"鬼符「青鬼赤鬼」"},{"id":"s81","name":"鬼神「飛翔毘沙門天」"},{"id":"s82","name":"操符「乙女文楽」"},{"id":"s83","name":"蒼符「博愛の仏蘭西人形」"},{"id":"s84","name":"蒼符「博愛のオルレアン人形」"},{"id":"s85","name":"紅符「紅毛の和蘭人形」"},{"id":"s86","name":"白符「白亜の露西亜人形」"},{"id":"s87","name":"闇符「霧の倫敦人形」"},{"id":"s88","name":"廻符「輪廻の西蔵人形」"},{"id":"s89","name":"雅符「春の京人形」"},{"id":"s90","name":"咒詛「魔彩光の上海人形」"},{"id":"s91","name":"咒詛「首吊り蓬莱人形」"},{"id":"s92","name":"弦奏「グァルネリ・デル・ジェス」"},{"id":"s93","name":"神弦「ストラディヴァリウス」"},{"id":"s94","name":"偽弦「スードストラディヴァリウス」"},{"id":"s95","name":"管霊「ヒノファンタズム」"},{"id":"s96","name":"冥管「ゴーストクリフォード」"},{"id":"s97","name":"冥鍵「ファツィオーリ冥奏」"},{"id":"s98","name":"鍵霊「ベーゼンドルファー神奏」"},{"id":"s99","name":"騒符「ファントムディニング」"},{"id":"s100","name":"騒符「ライブポルターガイスト」"},{"id":"s101","name":"合葬「プリズムコンチェルト」"},{"id":"s102","name":"騒葬「スティジャンリバーサイド」"},{"id":"s103","name":"大合葬「霊車コンチェルトグロッソ」"},{"id":"s104","name":"大合葬「霊車コンチェルトグロッソ改」"},{"id":"s105","name":"大合葬「霊車コンチェルトグロッソ怪」"},{"id":"s106","name":"幽鬼剣「妖童餓鬼の断食」"},{"id":"s107","name":"餓鬼剣「餓鬼道草紙」"},{"id":"s108","name":"餓王剣「餓鬼十王の報い」"},{"id":"s109","name":"獄界剣「二百由旬の一閃」"},{"id":"s110","name":"獄炎剣「業風閃影陣」"},{"id":"s111","name":"獄神剣「業風神閃斬」"},{"id":"s112","name":"畜趣剣「無為無策の冥罰」"},{"id":"s113","name":"修羅剣「現世妄執」"},{"id":"s114","name":"人界剣「悟入幻想」"},{"id":"s115","name":"人世剣「大悟顕晦」"},{"id":"s116","name":"人神剣「俗諦常住」"},{"id":"s117","name":"天上剣「天人の五衰」"},{"id":"s118","name":"天界剣「七魄忌諱」"},{"id":"s119","name":"天神剣「三魂七魄」"},{"id":"s120","name":"六道剣「一念無量劫」"},{"id":"s121","name":"亡郷「亡我郷 -さまよえる魂-」"},{"id":"s122","name":"亡郷「亡我郷 -宿罪-」"},{"id":"s123","name":"亡郷「亡我郷 -道無き道-」"},{"id":"s124","name":"亡郷「亡我郷 -自尽-」"},{"id":"s125","name":"亡舞「生者必滅の理 -眩惑-」"},{"id":"s126","name":"亡舞「生者必滅の理 -死蝶-」"},{"id":"s127","name":"亡舞「生者必滅の理 -毒蛾-」"},{"id":"s128","name":"亡舞「生者必滅の理 -魔境-」"},{"id":"s129","name":"華霊「ゴーストバタフライ」"},{"id":"s130","name":"華霊「スワローテイルバタフライ」"},{"id":"s131","name":"華霊「ディープルーティドバタフライ」"},{"id":"s132","name":"華霊「バタフライディルージョン」"},{"id":"s133","name":"幽曲「リポジトリ・オブ・ヒロカワ -偽霊-」"},{"id":"s134","name":"幽曲「リポジトリ・オブ・ヒロカワ -亡霊-」"},{"id":"s135","name":"幽曲「リポジトリ・オブ・ヒロカワ -幻霊-」"},{"id":"s136","name":"幽曲「リポジトリ・オブ・ヒロカワ -神霊-」"},{"id":"s137","name":"桜符「完全なる墨染の桜 -封印-」"},{"id":"s138","name":"桜符「完全なる墨染の桜 -亡我-」"},{"id":"s139","name":"桜符「完全なる墨染の桜 -春眠-」"},{"id":"s140","name":"桜符「完全なる墨染の桜 -開花-」"},{"id":"s141","name":"「反魂蝶 -一分咲-」"},{"id":"s142","name":"「反魂蝶 -参分咲-」"},{"id":"s143","name":"「反魂蝶 -伍分咲-」"},{"id":"s144","name":"「反魂蝶 -八分咲-」"},{"id":"s145","name":"式神「仙狐思念」"},{"id":"s146","name":"式神「十二神将の宴」"},{"id":"s147","name":"式輝「狐狸妖怪レーザー」"},{"id":"s148","name":"式輝「四面楚歌チャーミング」"},{"id":"s149","name":"式輝「プリンセス天狐 -Illusion-」"},{"id":"s150","name":"式弾「アルティメットブディスト」"},{"id":"s151","name":"式弾「ユーニラタルコンタクト」"},{"id":"s152","name":"式神「橙」"},{"id":"s153","name":"「狐狗狸さんの契約」"},{"id":"s154","name":"幻神「飯綱権現降臨」"},{"id":"s155","name":"式神「前鬼後鬼の守護」"},{"id":"s156","name":"式神「憑依荼吉尼天」"},{"id":"s157","name":"結界「夢と現の呪」"},{"id":"s158","name":"結界「動と静の均衡」"},{"id":"s159","name":"結界「光と闇の網目」"},{"id":"s160","name":"罔両「ストレートとカーブの夢郷」"},{"id":"s161","name":"罔両「八雲紫の神隠し」"},{"id":"s162","name":"罔両「禅寺に棲む妖蝶」"},{"id":"s163","name":"魍魎「二重黒死蝶」"},{"id":"s164","name":"式神「八雲藍」"},{"id":"s165","name":"「人間と妖怪の境界」"},{"id":"s166","name":"結界「生と死の境界」"},{"id":"s167","name":"紫奥義「弾幕結界」"}],"th08":[{"id":"s168","name":"霊符「夢想妙珠」"},{"id":"s169","name":"神技「八方鬼縛陣」"},{"id":"s170","name":"神霊「夢想封印　瞬」"},{"id":"s171","name":"夢境「二重大結界」"},{"id":"s172","name":"散霊「夢想封印　寂」"},{"id":"s173","name":"神技「八方龍殺陣」"},{"id":"s174","name":"回霊「夢想封印　侘」"},{"id":"s175","name":"境界「二重弾幕結界」"},{"id":"s176","name":"大結界「博麗弾幕結界」"},{"id":"s177","name":"魔砲「ファイナルスパーク」"},{"id":"s178","name":"魔空「アステロイドベルト」"},{"id":"s179","name":"黒魔「イベントホライズン」"},{"id":"s180","name":"恋風「スターライトタイフーン」"},{"id":"s181","name":"恋心「ダブルスパーク」"},{"id":"s182","name":"光符「アースライトレイ」"},{"id":"s183","name":"光撃「シュート・ザ・ムーン」"},{"id":"s184","name":"魔砲「ファイナルマスタースパーク」"},{"id":"s185","name":"蛍符「地上の流星」"},{"id":"s186","name":"蛍符「地上の彗星」"},{"id":"s187","name":"灯符「ファイヤフライフェノメノン」"},{"id":"s188","name":"蠢符「リトルバグ」"},{"id":"s189","name":"蠢符「リトルバグストーム」"},{"id":"s190","name":"蠢符「ナイトバグストーム」"},{"id":"s191","name":"蠢符「ナイトバグトルネード」"},{"id":"s192","name":"隠蟲「永夜蟄居」"},{"id":"s193","name":"「季節外れのバタフライストーム」"},{"id":"s194","name":"声符「梟の夜鳴声」"},{"id":"s195","name":"声符「木菟咆哮」"},{"id":"s196","name":"蛾符「天蛾の蠱道」"},{"id":"s197","name":"毒符「毒蛾の鱗粉」"},{"id":"s198","name":"猛毒「毒蛾の暗闇演舞」"},{"id":"s199","name":"鷹符「イルスタードダイブ」"},{"id":"s200","name":"夜盲「夜雀の歌」"},{"id":"s201","name":"夜雀「真夜中のコーラスマスター」"},{"id":"s202","name":"「ブラインドナイトバード」"},{"id":"s203","name":"産霊「ファーストピラミッド」"},{"id":"s204","name":"始符「エフェメラリティ137」"},{"id":"s205","name":"野符「武烈クライシス」"},{"id":"s206","name":"野符「将門クライシス」"},{"id":"s207","name":"野符「義満クライシス」"},{"id":"s208","name":"野符「GHQクライシス」"},{"id":"s209","name":"国符「三種の神器　剣」"},{"id":"s210","name":"国符「三種の神器　玉」"},{"id":"s211","name":"国符「三種の神器　鏡」"},{"id":"s212","name":"国体「三種の神器　郷」"},{"id":"s213","name":"終符「幻想天皇」"},{"id":"s214","name":"虚史「幻想郷伝説」"},{"id":"s215","name":"未来「高天原」"},{"id":"s216","name":"旧史「旧秘境史　-オールドヒストリー-」"},{"id":"s217","name":"転世「一条戻り橋」"},{"id":"s218","name":"新史「新幻想史　-ネクストヒストリー-」"},{"id":"s219","name":"「日出づる国の天子」"},{"id":"s220","name":"「無何有浄化」"},{"id":"s221","name":"「エンシェントデューパー」"},{"id":"s222","name":"波符「赤眼催眠（マインドシェイカー）」"},{"id":"s223","name":"幻波「赤眼催眠（マインドブローイング）」"},{"id":"s224","name":"狂符「幻視調律（ビジョナリチューニング）」"},{"id":"s225","name":"狂視「狂視調律（イリュージョンシーカー）」"},{"id":"s226","name":"懶符「生神停止（アイドリングウェーブ）」"},{"id":"s227","name":"懶惰「生神停止（マインドストッパー）」"},{"id":"s228","name":"散符「真実の月（インビジブルフルムーン）」"},{"id":"s229","name":"月眼「月兎遠隔催眠術（テレメスメリズム）」"},{"id":"s230","name":"「幻朧月睨（ルナティックレッドアイズ）」"},{"id":"s231","name":"天丸「壺中の天地」"},{"id":"s232","name":"覚神「神代の記憶」"},{"id":"s233","name":"神符「天人の系譜」"},{"id":"s234","name":"蘇活「生命遊戯　-ライフゲーム-」"},{"id":"s235","name":"蘇生「ライジングゲーム」"},{"id":"s236","name":"操神「オモイカネディバイス」"},{"id":"s237","name":"神脳「オモイカネブレイン」"},{"id":"s238","name":"天呪「アポロ１３」"},{"id":"s239","name":"秘術「天文密葬法」"},{"id":"s240","name":"禁薬「蓬莱の薬」"},{"id":"s241","name":"薬符「壺中の大銀河」"},{"id":"s242","name":"「天網蜘網捕蝶の法」"},{"id":"s243","name":"難題「龍の頸の玉　-五色の弾丸-」"},{"id":"s244","name":"神宝「ブリリアントドラゴンバレッタ」"},{"id":"s245","name":"難題「仏の御石の鉢　-砕けぬ意思-」"},{"id":"s246","name":"神宝「ブディストダイアモンド」"},{"id":"s247","name":"難題「火鼠の皮衣　-焦れぬ心-」"},{"id":"s248","name":"神宝「サラマンダーシールド」"},{"id":"s249","name":"難題「燕の子安貝　-永命線-」"},{"id":"s250","name":"神宝「ライフスプリングインフィニティ」"},{"id":"s251","name":"難題「蓬莱の弾の枝　-虹色の弾幕-」"},{"id":"s252","name":"神宝「蓬莱の玉の枝　-夢色の郷-」"},{"id":"s253","name":"「永夜返し」（全20種）"},{"id":"s254","name":"「蓬莱の樹海」"},{"id":"s255","name":"時効「月のいはかさの呪い」"},{"id":"s256","name":"不死「火の鳥　-鳳翼天翔-」"},{"id":"s257","name":"藤原「滅罪寺院傷」"},{"id":"s258","name":"不死「徐福時空」"},{"id":"s259","name":"滅罪「正直者の死」"},{"id":"s260","name":"虚人「ウー」"},{"id":"s261","name":"不滅「フェニックスの尾」"},{"id":"s262","name":"蓬莱「凱風快晴　-フジヤマヴォルケイノ-」"},{"id":"s263","name":"「パゼストバイフェニックス」"},{"id":"s264","name":"「蓬莱人形」"},{"id":"s265","name":"「インペリシャブルシューティング」"},{"id":"s266","name":"「フェニックス再誕」"}],"th10":[{"id":"s267","name":"岐符「天の八衢」"},{"id":"s268","name":"岐符「サルタクロス」"},{"id":"s269","name":"風神「風神木の葉隠れ」"},{"id":"s270","name":"風神「天狗颪」"},{"id":"s271","name":"風神「二百十日」"},{"id":"s272","name":"「幻想風靡」"},{"id":"s273","name":"「無双風神」"},{"id":"s274","name":"塞符「山神渡御」"},{"id":"s275","name":"塞符「天孫降臨」"},{"id":"s276","name":"塞符「天上天下の照國」"},{"id":"s277","name":"葉符「狂いの落葉」"},{"id":"s278","name":"秋符「オータムスカイ」"},{"id":"s279","name":"秋符「秋の空と乙女の心」"},{"id":"s280","name":"豊符「オヲトシハーベスター」"},{"id":"s281","name":"豊作「穀物神の約束」"},{"id":"s282","name":"厄符「バッドフォーチュン」"},{"id":"s283","name":"厄符「厄神様のバイオリズム」"},{"id":"s284","name":"疵符「ブロークンアミュレット」"},{"id":"s285","name":"疵痕「壊されたお守り」"},{"id":"s286","name":"悪霊「ミスフォーチュンズホイール」"},{"id":"s287","name":"悲運「大鐘婆の火」"},{"id":"s288","name":"創符「ペインフロー」"},{"id":"s289","name":"創符「流刑人形」"},{"id":"s290","name":"光学「オプティカルカモフラージュ」"},{"id":"s291","name":"光学「ハイドロカモフラージュ」"},{"id":"s292","name":"洪水「ウーズフラッディング」"},{"id":"s293","name":"洪水「デリューヴィアルメア」"},{"id":"s294","name":"漂溺「光り輝く水底のトラウマ」"},{"id":"s295","name":"水符「河童のポロロッカ」"},{"id":"s296","name":"水符「河童のフラッシュフラッド」"},{"id":"s297","name":"水符「河童の幻想大瀑布」"},{"id":"s298","name":"河童「お化けキューカンバー」"},{"id":"s299","name":"河童「のびーるアーム」"},{"id":"s300","name":"河童「スピン・ザ・セファリックプレート」"},{"id":"s301","name":"秘術「グレイソーマタージ」"},{"id":"s302","name":"秘術「忘却の祭儀」"},{"id":"s303","name":"秘術「一子相伝の弾幕」"},{"id":"s304","name":"奇跡「白昼の客星」"},{"id":"s305","name":"奇跡「客星の明るい夜」"},{"id":"s306","name":"奇跡「客星の明るすぎる夜」"},{"id":"s307","name":"開海「海が割れる日」"},{"id":"s308","name":"開海「モーゼの奇跡」"},{"id":"s309","name":"準備「神風を喚ぶ星の儀式」"},{"id":"s310","name":"準備「サモンタケミナカタ」"},{"id":"s311","name":"奇跡「神の風」"},{"id":"s312","name":"大奇跡「八坂の神風」"},{"id":"s313","name":"神祭「エクスパンデッド・オンバシラ」"},{"id":"s314","name":"奇祭「目処梃子乱舞」"},{"id":"s315","name":"筒粥「神の粥」"},{"id":"s316","name":"忘穀「アンリメンバードクロップ」"},{"id":"s317","name":"神穀「ディバイニングクロップ」"},{"id":"s318","name":"贄符「御射山御狩神事」"},{"id":"s319","name":"神秘「葛井の清水」"},{"id":"s320","name":"神秘「ヤマトトーラス」"},{"id":"s321","name":"天流「お天水の奇跡」"},{"id":"s322","name":"天竜「雨の源泉」"},{"id":"s323","name":"「マウンテン・オブ・フェイス」"},{"id":"s324","name":"「風神様の神徳」"},{"id":"s325","name":"神符「水眼の如き美しき源泉」"},{"id":"s326","name":"神符「杉で結ぶ古き縁」"},{"id":"s327","name":"神符「神が歩かれた御神渡り」"},{"id":"s328","name":"開宴「二拝二拍一拝」"},{"id":"s329","name":"土着神「手長足長さま」"},{"id":"s330","name":"神具「洩矢の鉄の輪」"},{"id":"s331","name":"源符「厭い川の翡翠」"},{"id":"s332","name":"蛙狩「蛙は口ゆえ蛇に呑まるる」"},{"id":"s333","name":"土着神「七つの石と七つの木」"},{"id":"s334","name":"土着神「ケロちゃん風雨に負けず」"},{"id":"s335","name":"土着神「宝永四年の赤蛙」"},{"id":"s336","name":"「諏訪大戦　～ 土着神話 vs 中央神話」"},{"id":"s337","name":"祟符「ミシャグジさま」"}],"th11":[{"id":"s338","name":"秘法「九字刺し」"},{"id":"s339","name":"奇跡「ミラクルフルーツ」"},{"id":"s340","name":"神徳「五穀豊穣ライスシャワー」"},{"id":"s341","name":"怪奇「釣瓶落としの怪」"},{"id":"s342","name":"罠符「キャプチャーウェブ」"},{"id":"s343","name":"蜘蛛「石窟の蜘蛛の巣」"},{"id":"s344","name":"瘴符「フィルドミアズマ」"},{"id":"s345","name":"瘴気「原因不明の熱病」"},{"id":"s346","name":"妬符「グリーンアイドモンスター」"},{"id":"s347","name":"嫉妬「緑色の目をした見えない怪物」"},{"id":"s348","name":"花咲爺「華やかなる仁者への嫉妬」"},{"id":"s349","name":"花咲爺「シロの灰」"},{"id":"s350","name":"舌切雀「謙虚なる富者への片恨」"},{"id":"s351","name":"舌切雀「大きな葛籠と小さな葛籠」"},{"id":"s352","name":"恨符「丑の刻参り」"},{"id":"s353","name":"恨符「丑の刻参り七日目」"},{"id":"s354","name":"鬼符「怪力乱神」"},{"id":"s355","name":"怪輪「地獄の苦輪」"},{"id":"s356","name":"枷符「咎人の外さぬ枷」"},{"id":"s357","name":"力業「大江山嵐」"},{"id":"s358","name":"力業「大江山颪」"},{"id":"s359","name":"四天王奥義「三歩必殺」"},{"id":"s360","name":"想起「テリブルスーヴニール」"},{"id":"s361","name":"想起「恐怖催眠術」"},{"id":"s362","name":"想起「二重黒死蝶」"},{"id":"s363","name":"想起「飛行虫ネスト」"},{"id":"s364","name":"想起「波と粒の境界」"},{"id":"s365","name":"想起「戸隠山投げ」"},{"id":"s366","name":"想起「百万鬼夜行」"},{"id":"s367","name":"想起「濛々迷霧」"},{"id":"s368","name":"想起「風神木の葉隠れ」"},{"id":"s369","name":"想起「天狗のマクロバースト」"},{"id":"s370","name":"想起「鳥居つむじ風」"},{"id":"s371","name":"想起「春の京人形」"},{"id":"s372","name":"想起「ストロードールカミカゼ」"},{"id":"s373","name":"想起「リターンイナニメトネス」"},{"id":"s374","name":"想起「マーキュリポイズン」"},{"id":"s375","name":"想起「プリンセスウンディネ」"},{"id":"s376","name":"想起「賢者の石」"},{"id":"s377","name":"想起「のびーるアーム」"},{"id":"s378","name":"想起「河童のポロロッカ」"},{"id":"s379","name":"想起「光り輝く水底のトラウマ」"},{"id":"s380","name":"猫符「キャッツウォーク」"},{"id":"s381","name":"猫符「怨霊猫乱歩」"},{"id":"s382","name":"呪精「ゾンビフェアリー」"},{"id":"s383","name":"呪精「怨霊憑依妖精」"},{"id":"s384","name":"恨霊「スプリーンイーター」"},{"id":"s385","name":"屍霊「食人怨霊」"},{"id":"s386","name":"贖罪「旧地獄の針山」"},{"id":"s387","name":"贖罪「昔時の針と痛がる怨霊」"},{"id":"s388","name":"「死灰復燃」"},{"id":"s389","name":"「小悪霊復活せし」"},{"id":"s390","name":"妖怪「火焔の車輪」"},{"id":"s391","name":"核熱「ニュークリアフュージョン」"},{"id":"s392","name":"核熱「ニュークリアエクスカーション」"},{"id":"s393","name":"核熱「核反応制御不能」"},{"id":"s394","name":"爆符「プチフレア」"},{"id":"s395","name":"爆符「メガフレア」"},{"id":"s396","name":"爆符「ギガフレア」"},{"id":"s397","name":"爆符「ペタフレア」"},{"id":"s398","name":"焔星「フィクストスター」"},{"id":"s399","name":"焔星「プラネタリーレボリューション」"},{"id":"s400","name":"焔星「十凶星」"},{"id":"s401","name":"「地獄極楽メルトダウン」"},{"id":"s402","name":"「ヘルズトカマク」"},{"id":"s403","name":"「地獄の人工太陽」"},{"id":"s404","name":"「サブタレイニアンサン」"},{"id":"s405","name":"表象「夢枕にご先祖総立ち」"},{"id":"s406","name":"表象「弾幕パラノイア」"},{"id":"s407","name":"本能「イドの解放」"},{"id":"s408","name":"抑制「スーパーエゴ」"},{"id":"s409","name":"反応「妖怪ポリグラフ」"},{"id":"s410","name":"無意識「弾幕のロールシャッハ」"},{"id":"s411","name":"復燃「恋の埋火」"},{"id":"s412","name":"深層「無意識の遺伝子」"},{"id":"s413","name":"「嫌われ者のフィロソフィ」"},{"id":"s414","name":"「サブタレイニアンローズ」"}],"th12":[{"id":"s415","name":"棒符「ビジーロッド」"},{"id":"s416","name":"捜符「レアメタルディテクター」"},{"id":"s417","name":"捜符「ゴールドディテクター」"},{"id":"s418","name":"視符「ナズーリンペンデュラム」"},{"id":"s419","name":"視符「高感度ナズーリンペンデュラム」"},{"id":"s420","name":"守符「ペンデュラムガード」"},{"id":"s421","name":"宝塔「グレイテストトレジャー」"},{"id":"s422","name":"大輪「からかさ後光」"},{"id":"s423","name":"大輪「ハロウフォゴットンワールド」"},{"id":"s424","name":"傘符「パラソルスターシンフォニー」"},{"id":"s425","name":"傘符「パラソルスターメモリーズ」"},{"id":"s426","name":"雨符「雨夜の怪談」"},{"id":"s427","name":"雨傘「超撥水かさかさお化け」"},{"id":"s428","name":"化符「忘れ傘の夜行列車」"},{"id":"s429","name":"化鉄「置き傘特急ナイトカーニバル」"},{"id":"s430","name":"傘符「大粒の涙雨」"},{"id":"s431","name":"驚雨「ゲリラ台風」"},{"id":"s432","name":"後光「からかさ驚きフラッシュ」"},{"id":"s433","name":"鉄拳「問答無用の妖怪拳」"},{"id":"s434","name":"神拳「雲上地獄突き」"},{"id":"s435","name":"神拳「天海地獄突き」"},{"id":"s436","name":"拳符「天網サンドバッグ」"},{"id":"s437","name":"連打「雲界クラーケン殴り」"},{"id":"s438","name":"連打「キングクラーケン殴り」"},{"id":"s439","name":"拳打「げんこつスマッシュ」"},{"id":"s440","name":"潰滅「天上天下連続フック」"},{"id":"s441","name":"大喝「時代親父大目玉」"},{"id":"s442","name":"忿怒「天変大目玉焼き」"},{"id":"s443","name":"忿怒「空前絶後大目玉焼き」"},{"id":"s444","name":"転覆「道連れアンカー」"},{"id":"s445","name":"転覆「沈没アンカー」"},{"id":"s446","name":"転覆「撃沈アンカー」"},{"id":"s447","name":"溺符「ディープヴォーテックス」"},{"id":"s448","name":"溺符「シンカブルヴォーテックス」"},{"id":"s449","name":"湊符「ファントムシップハーバー」"},{"id":"s450","name":"湊符「幽霊船の港」"},{"id":"s451","name":"湊符「幽霊船永久停泊」"},{"id":"s452","name":"幽霊「シンカーゴースト」"},{"id":"s453","name":"幽霊「忍び寄る柄杓」"},{"id":"s454","name":"宝塔「レイディアントトレジャー」"},{"id":"s455","name":"宝塔「レイディアントトレジャーガン」"},{"id":"s456","name":"光符「アブソリュートジャスティス」"},{"id":"s457","name":"光符「正義の威光」"},{"id":"s458","name":"法力「至宝の独鈷杵」"},{"id":"s459","name":"法灯「隙間無い法の独鈷杵」"},{"id":"s460","name":"光符「浄化の魔」"},{"id":"s461","name":"「コンプリートクラリフィケイション」"},{"id":"s462","name":"魔法「紫雲のオーメン」"},{"id":"s463","name":"吉兆「紫の雲路」"},{"id":"s464","name":"吉兆「極楽の紫の雲路」"},{"id":"s465","name":"魔法「魔界蝶の妖香」"},{"id":"s466","name":"魔法「マジックバタフライ」"},{"id":"s467","name":"光魔「スターメイルシュトロム」"},{"id":"s468","name":"光魔「魔法銀河系」"},{"id":"s469","name":"大魔法「魔神復誦」"},{"id":"s470","name":"「聖尼公のエア巻物」"},{"id":"s471","name":"超人「聖白蓮」"},{"id":"s472","name":"飛鉢「フライングファンタスティカ」"},{"id":"s473","name":"飛鉢「伝説の飛空円盤」"},{"id":"s474","name":"妖雲「平安のダーククラウド」"},{"id":"s475","name":"正体不明「忿怒のレッドUFO襲来」"},{"id":"s476","name":"鵺符「鵺的スネークショー」"},{"id":"s477","name":"正体不明「哀愁のブルーUFO襲来」"},{"id":"s478","name":"鵺符「弾幕キメラ」"},{"id":"s479","name":"正体不明「義心のグリーンUFO襲来」"},{"id":"s480","name":"鵺符「アンディファインドダークネス」"},{"id":"s481","name":"正体不明「恐怖の虹色UFO襲来」"},{"id":"s482","name":"「平安京の悪夢」"},{"id":"s483","name":"恨弓「源三位頼政の弓」"}],"th13":[{"id":"s484","name":"符牒「死蝶の舞」"},{"id":"s485","name":"符牒「死蝶の舞　- 桜花 -」"},{"id":"s486","name":"幽蝶「ゴーストスポット」"},{"id":"s487","name":"幽蝶「ゴーストスポット　- 桜花 -」"},{"id":"s488","name":"冥符「常夜桜」"},{"id":"s489","name":"桜符「西行桜吹雪」"},{"id":"s490","name":"桜符「桜吹雪地獄」"},{"id":"s491","name":"虹符「アンブレラサイクロン」"},{"id":"s492","name":"アンノウン「軌道不明の鬼火」"},{"id":"s493","name":"アンノウン「姿態不明の空魚」"},{"id":"s494","name":"アンノウン「原理不明の妖怪玉」"},{"id":"s495","name":"響符「マウンテンエコー」"},{"id":"s496","name":"響符「マウンテンエコースクランブル」"},{"id":"s497","name":"響符「パワーレゾナンス」"},{"id":"s498","name":"山彦「ロングレンジエコー」"},{"id":"s499","name":"山彦「アンプリファイエコー」"},{"id":"s500","name":"大声「チャージドクライ」"},{"id":"s501","name":"大声「チャージドヤッホー」"},{"id":"s502","name":"山彦「ヤマビコの本領発揮エコー」"},{"id":"s503","name":"回復「ヒールバイデザイア」"},{"id":"s504","name":"毒爪「ポイズンレイズ」"},{"id":"s505","name":"毒爪「ポイズンマーダー」"},{"id":"s506","name":"欲符「稼欲霊招来」"},{"id":"s507","name":"欲霊「スコアデザイアイーター」"},{"id":"s508","name":"毒爪「死なない殺人鬼」"},{"id":"s509","name":"邪符「ヤンシャオグイ」"},{"id":"s510","name":"邪符「グーフンイエグイ」"},{"id":"s511","name":"入魔「ゾウフォルゥモォ」"},{"id":"s512","name":"降霊「死人タンキー」"},{"id":"s513","name":"通霊「トンリン芳香」"},{"id":"s514","name":"道符「タオ胎動」"},{"id":"s515","name":"道符「ＴＡＯ胎動　～道～」"},{"id":"s516","name":"雷矢「ガゴウジサイクロン」"},{"id":"s517","name":"雷矢「ガゴウジトルネード」"},{"id":"s518","name":"怨霊「入鹿の雷」"},{"id":"s519","name":"天符「雨の磐舟」"},{"id":"s520","name":"天符「天の磐舟よ天へ昇れ」"},{"id":"s521","name":"投皿「物部の八十平瓮」"},{"id":"s522","name":"炎符「廃仏の炎風」"},{"id":"s523","name":"炎符「桜井寺炎上」"},{"id":"s524","name":"聖童女「大物忌正餐」"},{"id":"s525","name":"聖童女「太陽神の贄」"},{"id":"s526","name":"名誉「十二階の色彩」"},{"id":"s527","name":"名誉「十二階の冠位」"},{"id":"s528","name":"仙符「日出ずる処の道士」"},{"id":"s529","name":"仙符「日出ずる処の天子」"},{"id":"s530","name":"召喚「豪族乱舞」"},{"id":"s531","name":"秘宝「斑鳩寺の天球儀」"},{"id":"s532","name":"秘宝「聖徳太子のオーパーツ」"},{"id":"s533","name":"光符「救世観音の光後光」"},{"id":"s534","name":"光符「グセフラッシュ」"},{"id":"s535","name":"眼光「十七条のレーザー」"},{"id":"s536","name":"神光「逆らう事なきを宗とせよ」"},{"id":"s537","name":"「星降る神霊廟」"},{"id":"s538","name":"「生まれたての神霊」"},{"id":"s539","name":"「神霊大宇宙」"},{"id":"s540","name":"壱番勝負「霊長化弾幕変化」"},{"id":"s541","name":"弐番勝負「肉食化弾幕変化」"},{"id":"s542","name":"参番勝負「延羽化弾幕変化」"},{"id":"s543","name":"四番勝負「両生化弾幕変化」"},{"id":"s544","name":"伍番勝負「鳥獣戯画」"},{"id":"s545","name":"六番勝負「狸の化け学校」"},{"id":"s546","name":"七番勝負「野生の離島」"},{"id":"s547","name":"変化「まぬけ巫女の偽調伏」"},{"id":"s548","name":"「マミゾウ化弾幕十変化」"},{"id":"s549","name":"狢符「満月のポンポコリン」"},{"id":"s550","name":"「ワイルドカーペット」"}],"th14":[{"id":"s551","name":"氷符「アルティメットブリザード」","owner":"チルノ"},{"id":"s552","name":"水符「テイルフィンスラップ」","owner":"わかさぎ姫"},{"id":"s553","name":"鱗符「スケールウェイブ」","owner":"わかさぎ姫"},{"id":"s554","name":"鱗符「逆鱗の荒波」","owner":"わかさぎ姫"},{"id":"s555","name":"鱗符「逆鱗の大荒波」","owner":"わかさぎ姫"},{"id":"s556","name":"飛符「フライングヘッド」","owner":"赤蛮奇"},{"id":"s557","name":"首符「クローズアイショット」","owner":"赤蛮奇"},{"id":"s558","name":"首符「ろくろ首飛来」","owner":"赤蛮奇"},{"id":"s559","name":"飛頭「マルチプリケイティブヘッド」","owner":"赤蛮奇"},{"id":"s560","name":"飛頭「セブンズヘッド」","owner":"赤蛮奇"},{"id":"s561","name":"飛頭「ナインズヘッド」","owner":"赤蛮奇"},{"id":"s562","name":"飛頭「デュラハンナイト」","owner":"赤蛮奇"},{"id":"s563","name":"牙符「月下の犬歯」","owner":"今泉影狼"},{"id":"s564","name":"変身「トライアングルファング」","owner":"今泉影狼"},{"id":"s565","name":"変身「スターファング」","owner":"今泉影狼"},{"id":"s566","name":"咆哮「ストレンジロア」","owner":"今泉影狼"},{"id":"s567","name":"咆哮「満月の遠吠え」","owner":"今泉影狼"},{"id":"s568","name":"狼符「スターリングパウンス」","owner":"今泉影狼"},{"id":"s569","name":"天狼「ハイスピードパウンス」","owner":"今泉影狼"},{"id":"s570","name":"平曲「祇園精舎の鐘の音」","owner":"九十九弁々"},{"id":"s571","name":"怨霊「耳無し芳一」","owner":"九十九弁々"},{"id":"s572","name":"怨霊「平家の大怨霊」","owner":"九十九弁々"},{"id":"s573","name":"楽符「邪悪な五線譜」","owner":"九十九弁々"},{"id":"s574","name":"楽符「凶悪な五線譜」","owner":"九十九弁々"},{"id":"s575","name":"楽符「ダブルスコア」","owner":"九十九弁々"},{"id":"s576","name":"琴符「諸行無常の琴の音」","owner":"九十九八橋"},{"id":"s577","name":"響符「平安の残響」","owner":"九十九八橋"},{"id":"s578","name":"響符「エコーチェンバー」","owner":"九十九八橋"},{"id":"s579","name":"筝曲「下克上送筝曲」","owner":"九十九八橋"},{"id":"s580","name":"筝曲「下克上レクイエム」","owner":"九十九八橋"},{"id":"s581","name":"欺符「逆針撃」","owner":"鬼人正邪"},{"id":"s582","name":"逆符「鏡の国の弾幕」","owner":"鬼人正邪"},{"id":"s583","name":"逆符「イビルインザミラー」","owner":"鬼人正邪"},{"id":"s584","name":"逆符「天地有用」","owner":"鬼人正邪"},{"id":"s585","name":"逆符「天下転覆」","owner":"鬼人正邪"},{"id":"s586","name":"逆弓「天壌夢弓」","owner":"鬼人正邪"},{"id":"s587","name":"逆弓「天壌夢弓の詔勅」","owner":"鬼人正邪"},{"id":"s588","name":"逆転「リバースヒエラルキー」","owner":"鬼人正邪"},{"id":"s589","name":"逆転「チェンジエアブレイブ」","owner":"鬼人正邪"},{"id":"s590","name":"小弾「小人の道」","owner":"少名針妙丸"},{"id":"s591","name":"小弾「小人の茨道」","owner":"少名針妙丸"},{"id":"s592","name":"小槌「大きくなあれ」","owner":"少名針妙丸"},{"id":"s593","name":"小槌「もっと大きくなあれ」","owner":"少名針妙丸"},{"id":"s594","name":"妖剣「輝針剣」","owner":"少名針妙丸"},{"id":"s595","name":"小槌「お前が大きくなあれ」","owner":"少名針妙丸"},{"id":"s596","name":"「進撃の小人」","owner":"少名針妙丸"},{"id":"s597","name":"「ウォールオブイッスン」","owner":"少名針妙丸"},{"id":"s598","name":"「ホップオマイサムセブン」","owner":"少名針妙丸"},{"id":"s599","name":"「七人の一寸法師」","owner":"少名針妙丸"},{"id":"s600","name":"弦楽「嵐のアンサンブル」","owner":"九十九弁々&九十九八橋"},{"id":"s601","name":"弦楽「浄瑠璃世界」","owner":"九十九弁々&九十九八橋"},{"id":"s602","name":"一鼓「暴れ宮太鼓」","owner":"堀川雷鼓"},{"id":"s603","name":"二鼓「怨霊アヤノツヅミ」","owner":"堀川雷鼓"},{"id":"s604","name":"三鼓「午前零時のスリーストライク」","owner":"堀川雷鼓"},{"id":"s605","name":"死鼓「ランドパーカス」","owner":"堀川雷鼓"},{"id":"s606","name":"五鼓「デンデン太鼓」","owner":"堀川雷鼓"},{"id":"s607","name":"六鼓「オルタネイトスティッキング」","owner":"堀川雷鼓"},{"id":"s608","name":"七鼓「高速和太鼓ロケット」","owner":"堀川雷鼓"},{"id":"s609","name":"八鼓「雷神の怒り」","owner":"堀川雷鼓"},{"id":"s610","name":"「ブルーレディショー」","owner":"堀川雷鼓"},{"id":"s611","name":"「プリスティンビート」","owner":"堀川雷鼓"}],"th15":[{"id":"s612","name":"凶弾「スピードストライク」","owner":"清蘭"},{"id":"s613","name":"弾符「イーグルシューティング」","owner":"清蘭"},{"id":"s614","name":"弾符「鷹は撃ち抜いた」","owner":"清蘭"},{"id":"s615","name":"銃符「ルナティックガン」","owner":"清蘭"},{"id":"s616","name":"兎符「ストロベリーダンゴ」","owner":"鈴瑚"},{"id":"s617","name":"兎符「ベリーベリーダンゴ」","owner":"鈴瑚"},{"id":"s618","name":"兎符「ダンゴインフリューエンス」","owner":"鈴瑚"},{"id":"s619","name":"月見「セプテンバーフルムーン」","owner":"鈴瑚"},{"id":"s620","name":"月見酒「ルナティックセプテンバー」","owner":"鈴瑚"},{"id":"s621","name":"夢符「緋色の悪夢」","owner":"ドレミー・スイート"},{"id":"s622","name":"夢符「緋色の圧迫悪夢」","owner":"ドレミー・スイート"},{"id":"s623","name":"夢符「藍色の愁夢」","owner":"ドレミー・スイート"},{"id":"s624","name":"夢符「藍色の愁三重夢」","owner":"ドレミー・スイート"},{"id":"s625","name":"夢符「愁永遠の夢」","owner":"ドレミー・スイート"},{"id":"s626","name":"夢符「刈安色の迷夢」","owner":"ドレミー・スイート"},{"id":"s627","name":"夢符「刈安色の錯綜迷夢」","owner":"ドレミー・スイート"},{"id":"s628","name":"夢符「ドリームキャッチャー」","owner":"ドレミー・スイート"},{"id":"s629","name":"夢符「蒼色のドリームキャッチャー」","owner":"ドレミー・スイート"},{"id":"s630","name":"夢符「夢我夢中」","owner":"ドレミー・スイート"},{"id":"s631","name":"月符「紺色の狂夢」","owner":"ドレミー・スイート"},{"id":"s632","name":"玉符「烏合の呪」","owner":"稀神サグメ"},{"id":"s633","name":"玉符「烏合の逆呪」","owner":"稀神サグメ"},{"id":"s634","name":"玉符「烏合の二重呪」","owner":"稀神サグメ"},{"id":"s635","name":"玉符「穢身探知型機雷」","owner":"稀神サグメ"},{"id":"s636","name":"玉符「穢身探知型機雷改」","owner":"稀神サグメ"},{"id":"s637","name":"玉符「神々の弾冠」","owner":"稀神サグメ"},{"id":"s638","name":"玉符「神々の光り輝く弾冠」","owner":"稀神サグメ"},{"id":"s639","name":"「片翼の白鷺」","owner":"稀神サグメ"},{"id":"s640","name":"獄符「ヘルエクリプス」","owner":"クラウンピース"},{"id":"s641","name":"獄符「地獄の蝕」","owner":"クラウンピース"},{"id":"s642","name":"獄符「フラッシュアンドストライプ」","owner":"クラウンピース"},{"id":"s643","name":"獄符「スターアンドストライプ」","owner":"クラウンピース"},{"id":"s644","name":"獄炎「グレイズインフェルノ」","owner":"クラウンピース"},{"id":"s645","name":"獄炎「かすりの獄意」","owner":"クラウンピース"},{"id":"s646","name":"地獄「ストライプドアビス」","owner":"クラウンピース"},{"id":"s647","name":"「フェイクアポロ」","owner":"クラウンピース"},{"id":"s648","name":"「アポロ捏造説」","owner":"クラウンピース"},{"id":"s649","name":"「掌の純光」","owner":"純狐"},{"id":"s650","name":"「殺意の百合」","owner":"純狐"},{"id":"s651","name":"「原始の神霊界」","owner":"純狐"},{"id":"s652","name":"「現代の神霊界」","owner":"純狐"},{"id":"s653","name":"「震え凍える星」","owner":"純狐"},{"id":"s654","name":"「純粋なる狂気」","owner":"純狐"},{"id":"s655","name":"「溢れ出る瑕穢」","owner":"純狐"},{"id":"s656","name":"「地上穢の純化」","owner":"純狐"},{"id":"s657","name":"純符「ピュアリーバレットヘル」","owner":"純狐"},{"id":"s658","name":"純符「純粋な弾幕地獄」","owner":"純狐"},{"id":"s659","name":"胡蝶「バタフライサプランテーション」","owner":"ドレミー・スイート"},{"id":"s660","name":"超特急「ドリームエクスプレス」","owner":"ドレミー・スイート"},{"id":"s661","name":"這夢「クリーピングバレット」","owner":"ドレミー・スイート"},{"id":"s662","name":"異界「逢魔ガ刻」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s663","name":"地球「邪穢在身」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s664","name":"月「アポロ反射鏡」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s665","name":"「袋の鼠を追い詰める為の単純な弾幕」","owner":"純狐"},{"id":"s666","name":"異界「地獄のノンイデアル弾幕」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s667","name":"地球「地獄に降る雨」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s668","name":"月「ルナティックインパクト」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s669","name":"「人を殺める為の純粋な弾幕」","owner":"純狐"},{"id":"s670","name":"「トリニタリアンラプソディ」","owner":"ヘカーティア・ラピスラズリ"},{"id":"s671","name":"「最初で最後の無名の弾幕」","owner":"純狐"}],"th16":[{"id":"s672","name":"蝶符「ミニットスケールス」","owner":"エタニティラルバ"},{"id":"s673","name":"蝶符「アゲハの鱗粉」","owner":"エタニティラルバ"},{"id":"s674","name":"蝶符「フラッタリングサマー」","owner":"エタニティラルバ"},{"id":"s675","name":"蝶符「真夏の羽ばたき」","owner":"エタニティラルバ"},{"id":"s676","name":"雨符「囚われの秋雨」","owner":"坂田ネムノ"},{"id":"s677","name":"雨符「呪われた柴榑雨」","owner":"坂田ネムノ"},{"id":"s678","name":"刃符「山姥の包丁研ぎ」","owner":"坂田ネムノ"},{"id":"s679","name":"刃符「山姥の鬼包丁研ぎ」","owner":"坂田ネムノ"},{"id":"s680","name":"尽符「マウンテンマーダー」","owner":"坂田ネムノ"},{"id":"s681","name":"尽符「ブラッディマウンテンマーダー」","owner":"坂田ネムノ"},{"id":"s682","name":"春符「サプライズスプリング」","owner":"リリーホワイト"},{"id":"s683","name":"犬符「野良犬の散歩」","owner":"高麗野あうん"},{"id":"s684","name":"狗符「山狗の散歩」","owner":"高麗野あうん"},{"id":"s685","name":"独楽「コマ犬回し」","owner":"高麗野あうん"},{"id":"s686","name":"独楽「カールアップアンドダイ」","owner":"高麗野あうん"},{"id":"s687","name":"狛符「独り阿吽の呼吸」","owner":"高麗野あうん"},{"id":"s688","name":"魔符「インスタントボーディ」","owner":"矢田寺成美"},{"id":"s689","name":"魔符「即席菩提」","owner":"矢田寺成美"},{"id":"s690","name":"魔符「バレットゴーレム」","owner":"矢田寺成美"},{"id":"s691","name":"魔符「ペットの巨大弾生命体」","owner":"矢田寺成美"},{"id":"s692","name":"地蔵「クリミナルサルヴェイション」","owner":"矢田寺成美"},{"id":"s693","name":"地蔵「業火救済」","owner":"矢田寺成美"},{"id":"s694","name":"竹符「バンブースピアダンス」","owner":"爾子田里乃&丁礼田舞"},{"id":"s695","name":"竹符「バンブークレイジーダンス」","owner":"爾子田里乃&丁礼田舞"},{"id":"s696","name":"茗荷「フォゲットユアネーム」","owner":"爾子田里乃&丁礼田舞"},{"id":"s697","name":"笹符「タナバタスターフェスティバル」","owner":"爾子田里乃&丁礼田舞"},{"id":"s698","name":"冥加「ビハインドユー」","owner":"爾子田里乃&丁礼田舞"},{"id":"s699","name":"舞符「ビハインドフェスティバル」","owner":"爾子田里乃&丁礼田舞"},{"id":"s700","name":"狂舞「テングオドシ」","owner":"爾子田里乃&丁礼田舞"},{"id":"s701","name":"狂舞「狂乱天狗怖し」","owner":"爾子田里乃&丁礼田舞"},{"id":"s702","name":"後符「秘神の後光」","owner":"摩多羅隠岐奈"},{"id":"s703","name":"後符「絶対秘神の後光」","owner":"摩多羅隠岐奈"},{"id":"s704","name":"裏夏「スコーチ・バイ・ホットサマー」","owner":"摩多羅隠岐奈"},{"id":"s705","name":"裏夏「異常猛暑の焦土」","owner":"摩多羅隠岐奈"},{"id":"s706","name":"裏秋「ダイ・オブ・ファミン」","owner":"摩多羅隠岐奈"},{"id":"s707","name":"裏秋「異常枯死の餓鬼」","owner":"摩多羅隠岐奈"},{"id":"s708","name":"裏冬「ブラックスノーマン」","owner":"摩多羅隠岐奈"},{"id":"s709","name":"裏冬「異常降雪の雪だるま」","owner":"摩多羅隠岐奈"},{"id":"s710","name":"裏春「エイプリルウィザード」","owner":"摩多羅隠岐奈"},{"id":"s711","name":"裏春「異常落花の魔術使い」","owner":"摩多羅隠岐奈"},{"id":"s712","name":"「裏・ブリージーチェリーブロッサム」","owner":"摩多羅隠岐奈"},{"id":"s713","name":"「裏・パーフェクトサマーアイス」","owner":"摩多羅隠岐奈"},{"id":"s714","name":"「裏・クレイジーフォールウィンド」","owner":"摩多羅隠岐奈"},{"id":"s715","name":"「裏・エクストリームウィンター」","owner":"摩多羅隠岐奈"},{"id":"s716","name":"鼓舞「パワフルチアーズ」","owner":"爾子田里乃&丁礼田舞"},{"id":"s717","name":"狂舞「クレイジーバックダンス」","owner":"爾子田里乃&丁礼田舞"},{"id":"s718","name":"弾舞「二つ目の台風」","owner":"爾子田里乃&丁礼田舞"},{"id":"s719","name":"秘儀「リバースインヴォーカー」","owner":"摩多羅隠岐奈"},{"id":"s720","name":"秘儀「裏切りの後方射撃」","owner":"摩多羅隠岐奈"},{"id":"s721","name":"秘儀「弾幕の玉繭」","owner":"摩多羅隠岐奈"},{"id":"s722","name":"秘儀「穢那の火」","owner":"摩多羅隠岐奈"},{"id":"s723","name":"秘儀「後戸の狂言」","owner":"摩多羅隠岐奈"},{"id":"s724","name":"秘儀「マターラドゥッカ」","owner":"摩多羅隠岐奈"},{"id":"s725","name":"秘儀「七星の剣」","owner":"摩多羅隠岐奈"},{"id":"s726","name":"秘儀「無縁の芸能者」","owner":"摩多羅隠岐奈"},{"id":"s727","name":"「背面の暗黒猿楽」","owner":"摩多羅隠岐奈"},{"id":"s728","name":"「アナーキーバレットヘル」","owner":"摩多羅隠岐奈"}],"th17":[{"id":"s729","name":"石符「ストーンウッズ」","owner":"戎瓔花"},{"id":"s730","name":"石符「ストーンコニファー」","owner":"戎瓔花"},{"id":"s731","name":"石符「チルドレンズリンボ」","owner":"戎瓔花"},{"id":"s732","name":"石符「アダルトチルドレンズリンボ」","owner":"戎瓔花"},{"id":"s733","name":"石符「ストーンベイビー」","owner":"牛崎潤美"},{"id":"s734","name":"石符「ヘビーストーンベイビー」","owner":"牛崎潤美"},{"id":"s735","name":"溺符「三途の淪溺」","owner":"牛崎潤美"},{"id":"s736","name":"鬼符「デーモンシージ」","owner":"牛崎潤美"},{"id":"s737","name":"鬼符「ハングリーデーモンシージ」","owner":"牛崎潤美"},{"id":"s738","name":"水符「水配りの試練」","owner":"庭渡久侘歌"},{"id":"s739","name":"水符「水配りの上級試煉」","owner":"庭渡久侘歌"},{"id":"s740","name":"水符「水配りの極級試煉」","owner":"庭渡久侘歌"},{"id":"s741","name":"光符「見渡しの試練」","owner":"庭渡久侘歌"},{"id":"s742","name":"光符「見渡しの上級試煉」","owner":"庭渡久侘歌"},{"id":"s743","name":"光符「見渡しの極級試煉」","owner":"庭渡久侘歌"},{"id":"s744","name":"鬼符「鬼渡の試練」","owner":"庭渡久侘歌"},{"id":"s745","name":"鬼符「鬼渡の上級試煉」","owner":"庭渡久侘歌"},{"id":"s746","name":"鬼符「鬼渡の獄級試煉」","owner":"庭渡久侘歌"},{"id":"s747","name":"亀符「亀甲地獄」","owner":"吉弔八千慧"},{"id":"s748","name":"鬼符「搦手の畜生」","owner":"吉弔八千慧"},{"id":"s749","name":"鬼符「搦手の犬畜生」","owner":"吉弔八千慧"},{"id":"s750","name":"鬼符「搦手の鬼畜生」","owner":"吉弔八千慧"},{"id":"s751","name":"龍符「龍紋弾」","owner":"吉弔八千慧"},{"id":"s752","name":"埴輪「弓兵埴輪」","owner":"杖刀偶磨弓"},{"id":"s753","name":"埴輪「熟練弓兵埴輪」","owner":"杖刀偶磨弓"},{"id":"s754","name":"埴輪「剣士埴輪」","owner":"杖刀偶磨弓"},{"id":"s755","name":"埴輪「熟練剣士埴輪」","owner":"杖刀偶磨弓"},{"id":"s756","name":"埴輪「騎馬兵埴輪」","owner":"杖刀偶磨弓"},{"id":"s757","name":"埴輪「熟練騎馬兵埴輪」","owner":"杖刀偶磨弓"},{"id":"s758","name":"埴輪「がらんどうの無尽兵団」","owner":"杖刀偶磨弓"},{"id":"s759","name":"埴輪「不敗の無尽兵団」","owner":"杖刀偶磨弓"},{"id":"s760","name":"方形「方形造形術」","owner":"埴安神袿姫"},{"id":"s761","name":"方形「スクエアクリーチャー」","owner":"埴安神袿姫"},{"id":"s762","name":"円形「真円造形術」","owner":"埴安神袿姫"},{"id":"s763","name":"円形「サークルクリーチャー」","owner":"埴安神袿姫"},{"id":"s764","name":"線形「線形造形術」","owner":"埴安神袿姫"},{"id":"s765","name":"線形「リニアクリーチャー」","owner":"埴安神袿姫"},{"id":"s766","name":"埴輪「偶像人馬造形術」","owner":"埴安神袿姫"},{"id":"s767","name":"埴輪「アイドルクリーチャー」","owner":"埴安神袿姫"},{"id":"s768","name":"「鬼形造形術」","owner":"埴安神袿姫"},{"id":"s769","name":"「ジオメトリッククリーチャー」","owner":"埴安神袿姫"},{"id":"s770","name":"「イドラディアボルス」","owner":"埴安神袿姫"},{"id":"s771","name":"血戦「血の分水嶺」","owner":"庭渡久侘歌"},{"id":"s772","name":"血戦「獄界視線」","owner":"庭渡久侘歌"},{"id":"s773","name":"血戦「全霊鬼渡り」","owner":"庭渡久侘歌"},{"id":"s774","name":"勁疾技「スリリングショット」","owner":"驪駒早鬼"},{"id":"s775","name":"勁疾技「ライトニングネイ」","owner":"驪駒早鬼"},{"id":"s776","name":"勁疾技「トライアングルチェイス」","owner":"驪駒早鬼"},{"id":"s777","name":"勁疾技「ブラックペガサス流星弾」","owner":"驪駒早鬼"},{"id":"s778","name":"勁疾技「デンスクラウド」","owner":"驪駒早鬼"},{"id":"s779","name":"勁疾技「ビーストエピデミシティ」","owner":"驪駒早鬼"},{"id":"s780","name":"勁疾技「マッスルエクスプロージョン」","owner":"驪駒早鬼"},{"id":"s781","name":"「フォロミーアンアフライド」","owner":"驪駒早鬼"},{"id":"s782","name":"「鬼形のホイポロイ」","owner":"驪駒早鬼"},{"id":"s783","name":"「鬼畜生の所業」","owner":"驪駒早鬼"}],"th18":[{"id":"s784","name":"招符「弾幕万来」","owner":"豪徳寺ミケ"},{"id":"s785","name":"招符「弾災招福」","owner":"豪徳寺ミケ"},{"id":"s786","name":"森符「木隠れの技術」","owner":"山城たかね"},{"id":"s787","name":"森符「極・木隠れの技術」","owner":"山城たかね"},{"id":"s788","name":"森符「真・木隠れの技術」","owner":"山城たかね"},{"id":"s789","name":"森符「最奥の森域」","owner":"山城たかね"},{"id":"s790","name":"森符「極・最奥の森域」","owner":"山城たかね"},{"id":"s791","name":"森符「真・最奥の森域」","owner":"山城たかね"},{"id":"s792","name":"葉技「グリーンスパイラル」","owner":"山城たかね"},{"id":"s793","name":"葉技「グリーンサイクロン」","owner":"山城たかね"},{"id":"s794","name":"葉技「グリーントルネード」","owner":"山城たかね"},{"id":"s795","name":"山符「動天の雲間草」","owner":"駒草山如"},{"id":"s796","name":"山怪「驚愕の雲間草」","owner":"駒草山如"},{"id":"s797","name":"山符「妖光輝く薄雪草」","owner":"駒草山如"},{"id":"s798","name":"山怪「妖魔犇めく薄雪草」","owner":"駒草山如"},{"id":"s799","name":"山花「殺戮の駒草」","owner":"駒草山如"},{"id":"s800","name":"山花「殺戮の山の女王」","owner":"駒草山如"},{"id":"s801","name":"玉符「虹龍陰陽玉」","owner":"玉造魅須丸"},{"id":"s802","name":"玉符「陰陽神玉」","owner":"玉造魅須丸"},{"id":"s803","name":"玉将「クイーンオブインヤンスフィア」","owner":"玉造魅須丸"},{"id":"s804","name":"女王珠「虹の扉の向こうに」","owner":"玉造魅須丸"},{"id":"s805","name":"「陰陽サフォケイション」","owner":"玉造魅須丸"},{"id":"s806","name":"禍星「星火燎原の舞」","owner":"飯綱丸龍"},{"id":"s807","name":"禍星「星火燎原乱舞」","owner":"飯綱丸龍"},{"id":"s808","name":"星風「虹彩陸離の舞」","owner":"飯綱丸龍"},{"id":"s809","name":"星風「虹彩陸離乱舞」","owner":"飯綱丸龍"},{"id":"s810","name":"光馬「天馬行空の舞」","owner":"飯綱丸龍"},{"id":"s811","name":"光馬「天馬行空乱舞」","owner":"飯綱丸龍"},{"id":"s812","name":"虹光「光風霽月」","owner":"飯綱丸龍"},{"id":"s813","name":"「無主への供物」","owner":"天弓千亦"},{"id":"s814","name":"「弾幕狂蒐家の妄執」","owner":"天弓千亦"},{"id":"s815","name":"「バレットマーケット」","owner":"天弓千亦"},{"id":"s816","name":"「密度の高いバレットマーケット」","owner":"天弓千亦"},{"id":"s817","name":"「弾幕自由市場」","owner":"天弓千亦"},{"id":"s818","name":"「虹人環」","owner":"天弓千亦"},{"id":"s819","name":"「バレットドミニオン」","owner":"天弓千亦"},{"id":"s820","name":"「暴虐のバレットドミニオン」","owner":"天弓千亦"},{"id":"s821","name":"「無道のバレットドミニオン」","owner":"天弓千亦"},{"id":"s822","name":"「弾幕のアジール」","owner":"天弓千亦"},{"id":"s823","name":"狐符「フォックスワインダー」","owner":"菅牧典"},{"id":"s824","name":"管狐「シリンダーフォックス」","owner":"菅牧典"},{"id":"s825","name":"星狐「天狐龍星の舞」","owner":"菅牧典"},{"id":"s826","name":"蠱毒「カニバリスティックインセクト」","owner":"姫虫百々世"},{"id":"s827","name":"蠱毒「ケイブスウォーマー」","owner":"姫虫百々世"},{"id":"s828","name":"蠱毒「スカイペンドラ」","owner":"姫虫百々世"},{"id":"s829","name":"採掘「積もり続けるマインダンプ」","owner":"姫虫百々世"},{"id":"s830","name":"採掘「マインブラスト」","owner":"姫虫百々世"},{"id":"s831","name":"採掘「妖怪達のシールドメソッド」","owner":"姫虫百々世"},{"id":"s832","name":"大蜈蚣「スネークイーター」","owner":"姫虫百々世"},{"id":"s833","name":"大蜈蚣「ドラゴンイーター」","owner":"姫虫百々世"},{"id":"s834","name":"「蠱毒のグルメ」","owner":"姫虫百々世"},{"id":"s835","name":"「蟲姫さまの輝かしく落ち着かない毎日」","owner":"姫虫百々世"}],"th19":[{"id":"s836","name":"霊符「乱撃陰陽玉」","owner":"博麗霊夢"},{"id":"s837","name":"霊符「蹂躙陰陽玉」","owner":"博麗霊夢"},{"id":"s838","name":"「在庫全ての陰陽玉」","owner":"博麗霊夢"},{"id":"s839","name":"「鬼畜生調伏に慈悲は無し」","owner":"博麗霊夢"},{"id":"s840","name":"星符「シュート・ザ・ビースト」","owner":"霧雨魔理沙"},{"id":"s841","name":"星符「シュート・ザ・ビーストキング」","owner":"霧雨魔理沙"},{"id":"s842","name":"風符「ウィンドライダー」","owner":"東風谷早苗"},{"id":"s843","name":"風符「ウィンドマスター」","owner":"東風谷早苗"},{"id":"s844","name":"式神「スティルハンター チェン」","owner":"八雲藍"},{"id":"s845","name":"式神「マルチスティルハンター」","owner":"八雲藍"},{"id":"s685","name":"独楽「コマ犬回し」","owner":"高麗野あうん"},{"id":"s846","name":"独楽「コマ犬大回転」","owner":"高麗野あうん"},{"id":"s847","name":"宝石「ジュエルレイン」","owner":"ナズーリン"},{"id":"s848","name":"弾符「ラビットシューティング」","owner":"清蘭"},{"id":"s849","name":"死霊「フェアリーオブザデッド」","owner":"火焔猫燐"},{"id":"s824","name":"管狐「シリンダーフォックス」","owner":"菅牧典"},{"id":"s850","name":"狸符「強欲な動物霊に紛れよ！」","owner":"二ッ岩マミゾウ"},{"id":"s747","name":"亀符「亀甲地獄」","owner":"吉弔八千慧"},{"id":"s851","name":"亀符「吉弔大結界」","owner":"吉弔八千慧"},{"id":"s751","name":"龍符「龍紋弾」","owner":"吉弔八千慧"},{"id":"s852","name":"天星馬「ペガサスクロス」","owner":"驪駒早鬼"},{"id":"s853","name":"天星馬「ペガサススターマイン」","owner":"驪駒早鬼"},{"id":"s854","name":"「ラストシュート」","owner":"驪駒早鬼"},{"id":"s855","name":"宿怨「ゴージライザー」","owner":"饕餮尤魔"},{"id":"s856","name":"「アブソーバーファントム」","owner":"饕餮尤魔"},{"id":"s857","name":"「底辺の暴食」","owner":"饕餮尤魔"},{"id":"s858","name":"鬼符「濛々酒鬼」","owner":"伊吹萃香"},{"id":"s859","name":"鬼符「疎音濛々酒鬼」","owner":"伊吹萃香"},{"id":"s860","name":"「美しき地獄弾幕夜行」","owner":"伊吹萃香"},{"id":"s861","name":"猿撃「モンキーマジック」","owner":"孫美天"},{"id":"s862","name":"三頭「ケルベロスファイア」","owner":"三頭慧ノ子"},{"id":"s863","name":"呪血「カースドデビル」","owner":"天火人ちやり"},{"id":"s864","name":"執行者「脱獄ストーカー」","owner":"豫母都日狭美"},{"id":"s865","name":"「純霊弾」","owner":"日白残無"},{"id":"s866","name":"「無心純霊弾」","owner":"日白残無"},{"id":"s867","name":"「亡羊のキングダム」","owner":"日白残無"}],"th20":[{"id":"s868","name":"塵符「コズミックダスト」","owner":"塵塚ウバメ"},{"id":"s869","name":"塵符「宇宙塵」","owner":"塵塚ウバメ"},{"id":"s870","name":"塵符「唐櫃返し」","owner":"塵塚ウバメ"},{"id":"s871","name":"塵符「唐櫃大返し」","owner":"塵塚ウバメ"},{"id":"s872","name":"塵符「塵のすみか」","owner":"塵塚ウバメ"},{"id":"s873","name":"魅符「まつろわぬ沢の気」","owner":"封獣チミ"},{"id":"s874","name":"魅符「荒くれる沢の気」","owner":"封獣チミ"},{"id":"s875","name":"魅符「うなされる森の気」","owner":"封獣チミ"},{"id":"s876","name":"魅符「息苦しい森の気」","owner":"封獣チミ"},{"id":"s877","name":"魑符「荒ぶる山の気」","owner":"封獣チミ"},{"id":"s878","name":"魑符「怒れる山の気」","owner":"封獣チミ"},{"id":"s879","name":"謎符「ピラミダルラビリンス」","owner":"道神馴子"},{"id":"s880","name":"謎符「ヘキサゴナルラビリンス」","owner":"道神馴子"},{"id":"s881","name":"塞符「ロジカルウォール」","owner":"道神馴子"},{"id":"s882","name":"塞符「ロジカルグレートウォール」","owner":"道神馴子"},{"id":"s883","name":"謎符「エンシャントトラップ」","owner":"道神馴子"},{"id":"s884","name":"金符「弾幕の金字塔」","owner":"道神馴子"},{"id":"s885","name":"虚符「ストリーミングドール」","owner":"ユイマン・浅間"},{"id":"s886","name":"虚符「ストリーミングマリオネット」","owner":"ユイマン・浅間"},{"id":"s887","name":"群符「ラブルデータ」","owner":"ユイマン・浅間"},{"id":"s888","name":"群符「ラブルビッグデータ」","owner":"ユイマン・浅間"},{"id":"s889","name":"「シカを射るだけの美しい記憶」","owner":"ユイマン・浅間"},{"id":"s890","name":"虚構「ディスコミュニケーション」","owner":"ユイマン・浅間"},{"id":"s891","name":"宝珠「潮盈珠」","owner":"綿月豊姫"},{"id":"s892","name":"宝珠「潮乾珠」","owner":"綿月豊姫"},{"id":"s893","name":"災禍「山津波」","owner":"綿月豊姫"},{"id":"s894","name":"災禍「長い山津波」","owner":"綿月豊姫"},{"id":"s895","name":"災禍「終わらない山津波」","owner":"綿月豊姫"},{"id":"s896","name":"「ムーンドラゴン」","owner":"綿月豊姫"},{"id":"s897","name":"石神「巌となるさざれ石」","owner":"磐永阿梨夜"},{"id":"s898","name":"死符「永遠の冬」","owner":"磐永阿梨夜"},{"id":"s899","name":"死符「恒久の冬」","owner":"磐永阿梨夜"},{"id":"s900","name":"生符「混沌の冬」","owner":"磐永阿梨夜"},{"id":"s901","name":"「弾幕の化石」","owner":"磐永阿梨夜"},{"id":"s902","name":"地符「幻想のリリクウィー」","owner":"磐永阿梨夜"},{"id":"s903","name":"月符「錦の上のイマジナリー」","owner":"磐永阿梨夜"},{"id":"s904","name":"「ストーンゴッデス」","owner":"磐永阿梨夜"},{"id":"s905","name":"「不生不滅の石の女神」","owner":"磐永阿梨夜"},{"id":"s906","name":"鹿符「ディアジェノサイダー」","owner":"ユイマン・浅間"},{"id":"s907","name":"蛇姫「スネークランダー」","owner":"ユイマン・浅間"},{"id":"s908","name":"「ゾルタクスコミュニケーション」","owner":"ユイマン・浅間"},{"id":"s909","name":"真実「テトラモノアイ」","owner":"渡里ニナ"},{"id":"s910","name":"真実「オールドイルミナティ」","owner":"渡里ニナ"},{"id":"s911","name":"真実「ケムトレイルクラウド」","owner":"渡里ニナ"},{"id":"s912","name":"真実「レプティリアンインテリジェンス」","owner":"渡里ニナ"},{"id":"s913","name":"真実「フラットアーサー」","owner":"渡里ニナ"},{"id":"s914","name":"真実「アーティフィシャルディザスター」","owner":"渡里ニナ"},{"id":"s915","name":"真実「ニューワールドオーダー」","owner":"渡里ニナ"},{"id":"s916","name":"真実「タルタリアンラプソディ」","owner":"渡里ニナ"},{"id":"s917","name":"「チョコレートリバー」","owner":"渡里ニナ"},{"id":"s918","name":"「アンゴルモアの大王」","owner":"渡里ニナ"}]}}</script>
+<!-- data:tierlist:end -->
+<script>
+(()=>{
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function btn(text,cls,fn){const b=el("button",cls||"btn",text);b.type="button";b.onclick=fn;return b}
+
+/* ---------- データ ---------- */
+const RAW_GAMES=JSON.parse($("#data-games").textContent).games;
+const RAW=JSON.parse($("#data-tierlist").textContent);
+const CATS=[{k:"c",name:"キャラ",src:"characters",sub:"role"},{k:"m",name:"曲",src:"songs",sub:null},{k:"s",name:"弾幕",src:"spellcards",sub:"owner"}];
+const CK=CATS.map(c=>c.k), CATNAME=Object.fromEntries(CATS.map(c=>[c.k,c.name]));
+/* 項目は id で識別し、複数作品に出るものは 1 件にまとめる（g は games.json の順。g[0] が初登場） */
+const ITEMS={}, BYCAT={c:[],m:[],s:[]};
+for(const c of CATS)for(const g of RAW_GAMES)for(const e of (RAW[c.src]||{})[g.id]||[]){
+  let it=ITEMS[e.id];
+  if(!it){it=ITEMS[e.id]={id:e.id,c:c.k,n:e.name,g:[],s:(c.sub&&e[c.sub])||""};BYCAT[c.k].push(it)}
+  if(!it.g.includes(g.id))it.g.push(g.id)}
+const GAMES=RAW_GAMES.filter(g=>CATS.some(c=>((RAW[c.src]||{})[g.id]||[]).length)).map(g=>({id:g.id,t:g.title.replace(/^東方/,"")}));
+const GNAME=Object.fromEntries(GAMES.map(g=>[g.id,g.t])), GABBR=Object.fromEntries(GAMES.map(g=>[g.id,g.t[0]]));
+const gamesOf=k=>GAMES.filter(g=>BYCAT[k].some(it=>it.g[0]===g.id));
+const gamesText=it=>it.g.map(x=>GNAME[x]).join("・");
+
+/* ---------- ティア ----------
+   保存形式（カテゴリごと）: {tiers:[{id, label, color}], rows:{<ティア id>: [項目 id, ...]}}
+   color は 0〜8 の番号で、色は tokens.css の --tier-1〜--tier-9（ライト/ダークで変わる） */
+const NCOL=9, tierBg=i=>`var(--tier-${i+1})`;
+const PRESETS=[
+  {name:"定番",labels:["S","A","B","C","D"]},
+  {name:"幻想郷の格",labels:["神","鬼","妖怪","妖精","毛玉"]},
+  {name:"難易度",labels:["Extra","Lunatic","Hard","Normal","Easy"]},
+  {name:"おみくじ",labels:["大吉","吉","中吉","小吉","末吉"]},
+  {name:"縁起の危険度",labels:["極高","高","中","低","極低"]},
+  {name:"推し度",labels:["推し","大好き","好き","ふつう","これから"]},
+  {name:"リピート度",labels:["無限ループ","よく聴く","好き","たまに","うろ覚え"],only:"m"},
+  {name:"弾幕の印象",labels:["芸術","名弾幕","好き","ふつう","トラウマ"],only:"s"},
+];
+const defTiers=()=>["S","A","B","C","D"].map((l,i)=>({id:"t"+i,label:l,color:[0,1,2,3,5][i]}));
+const blank=()=>{const tiers=defTiers();return{tiers,rows:Object.fromEntries(tiers.map(t=>[t.id,[]]))}};
+function clean(o,k){
+  o=o&&typeof o==="object"?o:{};
+  const ids=new Set();
+  let tiers=(Array.isArray(o.tiers)?o.tiers:[]).filter(t=>t&&typeof t==="object").map((t,i)=>{
+    let id=String(t.id??"t"+i);while(ids.has(id))id+="_";ids.add(id);
+    return{id,label:String(t.label??"").slice(0,12),color:Number.isInteger(t.color)&&t.color>=0&&t.color<NCOL?t.color:NCOL-1}});
+  if(!tiers.length)tiers=defTiers();
+  const src=o.rows&&typeof o.rows==="object"?o.rows:{},rows={},seen=new Set();
+  for(const t of tiers)rows[t.id]=(Array.isArray(src[t.id])?src[t.id]:[]).filter(id=>ITEMS[id]&&ITEMS[id].c===k&&!seen.has(id)&&seen.add(id));
+  return{tiers,rows};
+}
+
+/* ---------- 保存 ----------
+   Claude のアーティファクト内では window.claude.use("db") の閲覧者ごとの領域 data/users/<id>/（tier-c・tier-m・tier-s の
+   3 ドキュメント。本人しか読み書きできない）、それ以外は localStorage。2択の途中経過は localStorage だけに置く */
+const IN_CLAUDE=!!(window.claude&&window.claude.use)||window.top!==window.self;
+const LOCAL_KEY="touhou-stg-tools:tier-list:v1", DUEL_KEY="touhou-stg-tools:tier-list:duel:v1";
+let mode=IN_CLAUDE?"claude":"local", db=null, uid=null;
+let state={c:blank(),m:blank(),s:blank()};
+const writable=()=>mode==="local"||(mode==="claude"&&!!db&&!!uid);
+const udoc=k=>db.collection("data/users/"+uid).doc("tier-"+k);
+function status(t,k){const e=$("#status");e.dataset.k=k||"";e.querySelector("span").textContent=t}
+function readLocal(){try{const j=JSON.parse(localStorage.getItem(LOCAL_KEY)||"null");return j&&typeof j==="object"?j:{}}catch(_){return null}}
+let localTimer=null;
+function writeLocal(){clearTimeout(localTimer);status("保存中","busy");localTimer=setTimeout(()=>{
+  try{localStorage.setItem(LOCAL_KEY,JSON.stringify({version:1,c:state.c,m:state.m,s:state.s}));status("この端末に保存済み","ok")}
+  catch(_){status("このブラウザには保存できません","err")}},200)}
+const dirty=new Set(),writing=new Set(),timers={},retries={};
+function save(k){
+  if(mode==="local"){writeLocal();return}
+  if(!writable())return;
+  dirty.add(k);clearTimeout(timers[k]);status("保存待ち","busy");timers[k]=setTimeout(()=>flush(k),600)}
+async function flush(k){
+  if(writing.has(k)){timers[k]=setTimeout(()=>flush(k),300);return}
+  dirty.delete(k);writing.add(k);status("保存中","busy");
+  try{await udoc(k).set(clone(state[k]));retries[k]=0;writing.delete(k);if(!dirty.size&&!writing.size)status("保存済み","ok")}
+  catch(_){writing.delete(k);dirty.add(k);retries[k]=(retries[k]||0)+1;
+    if(retries[k]<=3){status("保存を再試行中","busy");timers[k]=setTimeout(()=>flush(k),2000*retries[k])}
+    else status("保存できませんでした。再読み込みしてください","err")}}
+
+/* ---------- 画面の状態 ---------- */
+let cat="c", selected=null, query="";
+const gameFilter={c:"all",m:"all",s:"th06"};
+const st=()=>state[cat];
+function placedSet(k=cat){const s=new Set();for(const t of state[k].tiers)for(const id of state[k].rows[t.id])s.add(id);return s}
+function whereIs(id){for(const t of st().tiers)if(st().rows[t.id].includes(id))return t.id;return null}
+function removeId(id,k=cat){for(const t of state[k].tiers){const r=state[k].rows[t.id],i=r.indexOf(id);if(i>=0)r.splice(i,1)}}
+function place(id,tierId,beforeId){
+  removeId(id);
+  if(tierId){const r=st().rows[tierId],i=beforeId?r.indexOf(beforeId):-1;i>=0?r.splice(i,0,id):r.push(id)}
+  save(cat);render();
+}
+function itemHTML(it){
+  const sub=it.c==="s"&&it.s?`<span class="o">${esc(it.s)}</span>`:"";
+  return`<button type="button" class="it" data-id="${it.id}" draggable="true" aria-pressed="${selected===it.id}" title="${esc(gamesText(it)+(it.s?"｜"+it.s:""))}"><b>${esc(GABBR[it.g[0]])}</b><span class="t">${esc(it.n)}${sub}</span></button>`;
+}
+
+/* ---------- 描画 ---------- */
+function render(){
+  document.body.classList.toggle("barred",!!selected);
+  for(const k of CK){const b=$("#cat-"+k);b.setAttribute("aria-checked",k===cat);b.querySelector("small").textContent=placedSet(k).size+" / "+BYCAT[k].length}
+  const nt=$("#notice");
+  nt.hidden=mode!=="none";
+  nt.textContent="この画面では並びを保存できません（並べ替えはできますが、閉じると消えます）。";
+  $("#board").innerHTML=st().tiers.map(t=>{const r=st().rows[t.id];
+    return`<div class="tier${selected?" armed":""}" data-tier="${esc(t.id)}"><div class="tlabel${[...t.label].length>2?" long":""}" style="background:${tierBg(t.color)}">${t.label?esc(t.label):"&#12288;"}<em>${r.length}</em></div><div class="titems">${r.map(id=>itemHTML(ITEMS[id])).join("")}</div></div>`}).join("");
+  const placed=placedSet(),list0=BYCAT[cat].filter(it=>!placed.has(it.id));
+  const games=gamesOf(cat);
+  if(gameFilter[cat]!=="all"&&!games.some(g=>g.id===gameFilter[cat]))gameFilter[cat]="all";
+  $("#games").innerHTML=[{id:"all",t:"すべて"},...games].map(g=>`<button type="button" data-g="${g.id}" aria-pressed="${gameFilter[cat]===g.id}">${esc(g.t)}<small>${list0.filter(it=>g.id==="all"||it.g[0]===g.id).length}</small></button>`).join("");
+  const q=query.trim().toLowerCase();
+  $("#q").placeholder=cat==="s"?"名前・持ち主で絞り込み":"名前で絞り込み";
+  const list=list0.filter(it=>(gameFilter[cat]==="all"||it.g[0]===gameFilter[cat])&&(!q||(it.n+" "+it.s).toLowerCase().includes(q)));
+  $("#pool").innerHTML=list.length?list.map(itemHTML).join(""):`<p class="empty">${q?"一致する項目がありません。":"この作品の項目はすべて配置済みです。"}</p>`;
+  $("#pool-count").textContent="残り "+list0.length+"件";
+  renderBar();
+  if(!$("#edit").hidden)renderEdit();
+  renderDuel();
+}
+function renderBar(){
+  $("#bar").hidden=!selected;
+  if(!selected)return;
+  $("#bar-name").textContent=ITEMS[selected].n;
+  const where=whereIs(selected);
+  $("#bar-tiers").innerHTML=st().tiers.map(t=>`<button type="button" data-tier="${esc(t.id)}" style="background:${tierBg(t.color)}"${t.id===where?' aria-current="true"':""}>${t.label?esc(t.label):"&#12288;"}</button>`).join("")
+    +(where?`<button type="button" class="ghost" data-tier="">未分類へ戻す</button>`:"");
+}
+
+/* ---------- 操作 ---------- */
+function unselect(){selected=null;render()}
+$("#cats").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.dataset.cat===cat&&!duelView)return;
+  cat=b.dataset.cat;selected=null;duelView=null;query="";$("#q").value="";$("#export").hidden=true;render()});
+$("#games").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;gameFilter[cat]=b.dataset.g;render()});
+$("#q").addEventListener("input",e=>{query=e.target.value;render()});
+$("#bar-cancel").addEventListener("click",unselect);
+$("#bar-tiers").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!selected)return;const id=selected;selected=null;place(id,b.dataset.tier||null)});
+document.addEventListener("click",e=>{
+  const c=e.target.closest(".it");
+  if(c){
+    const id=c.dataset.id;
+    if(selected===id){unselect();return}
+    const row=c.closest(".tier");
+    if(selected&&row){const s=selected;selected=null;place(s,row.dataset.tier,id);return}
+    selected=id;render();return;
+  }
+  const row=e.target.closest(".tier");
+  if(row&&selected){const s=selected;selected=null;place(s,row.dataset.tier)}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&selected)unselect()});
+/* PC のドラッグ＆ドロップ */
+let dragId=null;
+document.addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest(".it");if(!c)return;dragId=c.dataset.id;c.classList.add("dragging");try{e.dataTransfer.setData("text/plain",dragId);e.dataTransfer.effectAllowed="move"}catch(_){}});
+document.addEventListener("dragend",()=>{dragId=null;document.querySelectorAll(".drop,.dragging").forEach(x=>x.classList.remove("drop","dragging"))});
+document.addEventListener("dragover",e=>{if(!dragId)return;const z=e.target.closest(".tier,.pool");document.querySelectorAll(".drop").forEach(x=>x!==z&&x.classList.remove("drop"));if(z){e.preventDefault();z.classList.add("drop")}});
+document.addEventListener("drop",e=>{
+  if(!dragId)return;e.preventDefault();
+  const id=dragId;dragId=null;selected=null;
+  if(e.target.closest(".pool")){place(id,null);return}
+  const row=e.target.closest(".tier");if(!row)return;
+  const before=e.target.closest(".it");place(id,row.dataset.tier,before&&before.dataset.id!==id?before.dataset.id:null);
+});
+
+/* ---------- ティアの編集 ---------- */
+let confirmReset=false;
+$("#btn-edit").addEventListener("click",()=>{const p=$("#edit");p.hidden=!p.hidden;$("#btn-edit").setAttribute("aria-expanded",!p.hidden);confirmReset=false;if(!p.hidden)renderEdit()});
+function renderEdit(){
+  const p=$("#edit");p.innerHTML="";
+  p.append(el("h2",null,CATNAME[cat]+"のティア"),el("p","note","名前を変える・色を切り替える・並べ替える・削除ができます。削除したティアの項目は未分類に戻ります。"));
+  const pl=el("div","presets");
+  for(const pr of PRESETS){
+    if(pr.only&&pr.only!==cat)continue;
+    const cur=st().tiers.slice(0,pr.labels.length).every((t,i)=>t.label===pr.labels[i]);
+    const b=btn("","preset",()=>{st().tiers.forEach((t,i)=>{if(pr.labels[i]!==undefined)t.label=pr.labels[i]});save(cat);render()});
+    b.textContent="";b.setAttribute("aria-pressed",cur);b.append(el("strong",null,pr.name),el("span",null,pr.labels.join(" › ")));
+    pl.appendChild(b);
+  }
+  p.append(el("p","lbl","名前のセット（上のティアから順に名前だけ入れ替わり、配置はそのまま）"),pl);
+  st().tiers.forEach((t,i)=>{
+    const r=el("div","erow");
+    const sw=btn("","sw",()=>{t.color=(t.color+1)%NCOL;save(cat);render()});sw.style.background=tierBg(t.color);sw.title="色を切り替え";sw.setAttribute("aria-label",(t.label||"無名")+"の色を切り替え");
+    const inp=el("input");inp.value=t.label;inp.maxLength=12;inp.setAttribute("aria-label","ティア名");inp.dataset.tier=t.id;
+    inp.onchange=()=>{t.label=inp.value.trim();save(cat);render()};
+    const up=btn("↑","ibtn",()=>{const a=st().tiers;[a[i-1],a[i]]=[a[i],a[i-1]];save(cat);render()});up.setAttribute("aria-label","上へ");up.disabled=i===0;
+    const dn=btn("↓","ibtn",()=>{const a=st().tiers;[a[i+1],a[i]]=[a[i],a[i+1]];save(cat);render()});dn.setAttribute("aria-label","下へ");dn.disabled=i===st().tiers.length-1;
+    const del=btn("✕","ibtn",()=>{st().tiers.splice(i,1);delete st().rows[t.id];save(cat);render()});del.setAttribute("aria-label",(t.label||"無名")+"のティアを削除");del.disabled=st().tiers.length<=1;
+    r.append(sw,inp,up,dn,del);p.appendChild(r);
+  });
+  const tb=el("div","toolbar");
+  tb.appendChild(btn("ティアを追加","btn",()=>{const id="t"+Date.now().toString(36);st().tiers.push({id,label:"新",color:NCOL-1});st().rows[id]=[];save(cat);render()}));
+  if(!confirmReset)tb.appendChild(btn(CATNAME[cat]+"をリセット","btn danger",()=>{confirmReset=true;renderEdit()}));
+  else{
+    const c=el("div","confirm");
+    c.append(el("span",null,CATNAME[cat]+"の配置とティアを初期状態に戻します。"),
+      btn("リセットする","btn danger",()=>{state[cat]=blank();confirmReset=false;selected=null;save(cat);render()}),
+      btn("やめる","btn",()=>{confirmReset=false;renderEdit()}));
+    tb.appendChild(c);
+  }
+  p.appendChild(tb);
+}
+
+/* ---------- 書き出し ---------- */
+function exportText(){
+  const lines=["【東方 "+CATNAME[cat]+" ティア表】"];
+  for(const t of st().tiers){const r=st().rows[t.id];lines.push((t.label||"—")+"："+(r.length?r.map(id=>ITEMS[id].n).join(" / "):"—"))}
+  return lines.join("\n");
+}
+$("#btn-text").addEventListener("click",()=>{$("#out").value=exportText();$("#copy-note").textContent="";$("#export").hidden=false});
+$("#btn-close-ex").addEventListener("click",()=>{$("#export").hidden=true});
+$("#btn-copy").addEventListener("click",()=>{
+  const ta=$("#out"),note=$("#copy-note");
+  const fallback=()=>{ta.focus();ta.select();note.textContent="選択しました。長押し（Ctrl+C）でコピーしてください。"};
+  try{navigator.clipboard.writeText(ta.value).then(()=>{note.textContent="コピーしました"},fallback)}catch(_){fallback()}
+});
+
+/* ---------- 2択で決める（二分挿入ソート） ----------
+   duel = {cat, scope, total, sorted:[好きな順], queue:[未比較], cand, lo, hi, flip, skipped:[], hist:[直前の状態の JSON]} */
+let duel=null, duelView=null, duelScope=null, duelOnlyUnplaced=true, duelDiscard=false;
+try{const v=JSON.parse(localStorage.getItem(DUEL_KEY)||"null");
+  if(v&&CK.includes(v.cat)&&Array.isArray(v.sorted)&&Array.isArray(v.queue)&&Array.isArray(v.skipped)&&Array.isArray(v.hist)&&[...v.sorted,...v.queue,v.cand].filter(Boolean).every(id=>ITEMS[id]))duel=v}catch(_){}
+function duelSave(){try{duel?localStorage.setItem(DUEL_KEY,JSON.stringify(duel)):localStorage.removeItem(DUEL_KEY)}catch(_){}}
+const estimate=n=>{let s=0;for(let k=1;k<n;k++)s+=Math.ceil(Math.log2(k+1));return s};
+function scopeIds(g,onlyUnplaced){const p=placedSet();return BYCAT[cat].filter(it=>(g==="all"||it.g[0]===g)&&(!onlyUnplaced||!p.has(it.id))).map(it=>it.id)}
+function nextCand(){duel.cand=duel.queue.shift()||null;duel.lo=0;duel.hi=duel.sorted.length;duel.flip=Math.random()<.5;if(!duel.cand)duelView="result"}
+function startDuel(){
+  const ids=scopeIds(duelScope,duelOnlyUnplaced);
+  for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
+  duel={cat,scope:duelScope,total:ids.length,sorted:ids.slice(0,1),queue:ids.slice(1),skipped:[],hist:[]};
+  duelView="compare";nextCand();duelSave();render();window.scrollTo(0,0);
+}
+function snap(){const{hist,...rest}=duel;hist.push(JSON.stringify(rest));if(hist.length>60)hist.shift()}
+function answer(win){ // win: "cand" | "pivot" | "tie"
+  snap();
+  const mid=(duel.lo+duel.hi)>>1;
+  if(win==="tie"){duel.sorted.splice(mid+1,0,duel.cand);nextCand()}
+  else{
+    if(win==="cand")duel.hi=mid;else duel.lo=mid+1;
+    if(duel.lo>=duel.hi){duel.sorted.splice(duel.lo,0,duel.cand);nextCand()}
+  }
+  duelSave();render();
+}
+function skipItem(id){
+  snap();
+  duel.skipped.push(id);
+  if(id===duel.cand)nextCand();
+  else{duel.sorted.splice(duel.sorted.indexOf(id),1);duel.lo=0;duel.hi=duel.sorted.length;
+    if(!duel.sorted.length){duel.sorted.push(duel.cand);nextCand()}}
+  duelSave();render();
+}
+function undo(){const h=duel.hist.pop();if(!h)return;const hist=duel.hist;duel=Object.assign(JSON.parse(h),{hist});duelView="compare";duelSave();render()}
+/* 順位をティアの数に分ける。5 段なら上から 10%・20%・30%・25%・15% */
+function split(n,t){
+  const P=t===5?[.1,.2,.3,.25,.15]:Array(t).fill(1/t);
+  const c=P.map(p=>Math.round(p*n));let d=n-c.reduce((a,b)=>a+b,0),i=Math.floor(t/2),guard=0;
+  while(d!==0&&guard++<1000){if(d>0){c[i]++;d--}else if(c[i]>0){c[i]--;d++}i=(i+1)%t}
+  if(n>=t&&c[0]===0){c[0]=1;c[c.indexOf(Math.max(...c.slice(1)))]--}
+  return c;
+}
+function groups(){
+  const tiers=state[duel.cat].tiers,c=split(duel.sorted.length,tiers.length),out=[];let k=0;
+  tiers.forEach((t,i)=>{out.push({t,ids:duel.sorted.slice(k,k+c[i])});k+=c[i]});
+  return out;
+}
+function applyDuel(){
+  const k=duel.cat;
+  for(const id of duel.sorted)removeId(id,k);
+  for(const g of groups())state[k].rows[g.t.id].push(...g.ids);
+  duel=null;duelView=null;duelSave();save(k);render();
+}
+const scopeName=s=>s==="all"?"すべて":GNAME[s];
+function renderDuel(){
+  const p=$("#duel"),focus=duelView==="compare"||duelView==="result";
+  p.hidden=!duelView;$("#main-board").hidden=focus;$("#main-pool").hidden=focus;
+  if(!duelView)return;
+  p.innerHTML="";
+  if(duelView==="setup"){
+    if(duel&&!duelDiscard){
+      const done=duel.total-duel.queue.length-(duel.cand?1:0);
+      p.append(el("h2",null,"途中の2択があります"),el("p","note",CATNAME[duel.cat]+"・"+scopeName(duel.scope)+"："+done+" / "+duel.total+"件まで終わっています。"));
+      const tb=el("div","toolbar");
+      tb.append(btn("続きから","btn primary",()=>{cat=duel.cat;duelView=duel.cand?"compare":"result";render()}),
+        btn("破棄して新しく始める","btn danger",()=>{duelDiscard=true;renderDuel()}),
+        btn("閉じる","btn",()=>{duelView=null;render()}));
+      p.appendChild(tb);return;
+    }
+    const games=gamesOf(cat);
+    if(duelScope===null)duelScope=gameFilter[cat]!=="all"?gameFilter[cat]:(games[0]?games[0].id:"all");
+    p.append(el("h2",null,"2択で決める（"+CATNAME[cat]+"）"),
+      el("p","note","2つ並んだうち好きな方をタップするだけで順位が決まり、最後にティアへ自動で振り分けます。迷ったら直感で、知らないものは飛ばして大丈夫です。まずは1作品ずつがおすすめです。"));
+    const gs=el("div","gf");
+    for(const g of [...games,{id:"all",t:"すべて"}]){const b=btn(g.t,"",()=>{duelScope=g.id;renderDuel()});b.className="";b.setAttribute("aria-pressed",duelScope===g.id);gs.appendChild(b)}
+    const lab=el("label","check"),cb=el("input");cb.type="checkbox";cb.id="duel-unplaced";cb.checked=duelOnlyUnplaced;
+    cb.onchange=()=>{duelOnlyUnplaced=cb.checked;renderDuel()};
+    lab.append(cb,document.createTextNode("まだ置いていない項目だけ"));
+    const n=scopeIds(duelScope,duelOnlyUnplaced).length,e=estimate(n);
+    const est=el("p","est",n<2?"比べる項目が2件未満です。範囲を変えてください。":n+"件・およそ"+e+"回の2択（約"+Math.max(1,Math.round(e*3/60))+"分）"+(e>300?"。かなり多いので作品を絞るのがおすすめです。":""));
+    const tb=el("div","toolbar"),go=btn("はじめる","btn primary",()=>{duelDiscard=false;startDuel()});go.disabled=n<2;
+    tb.append(go,btn("閉じる","btn",()=>{duelView=null;duelDiscard=false;render()}));
+    p.append(gs,lab,est,tb);return;
+  }
+  if(cat!==duel.cat){cat=duel.cat;render();return}
+  if(duelView==="compare"){
+    const done=duel.total-duel.queue.length-1;
+    const h=el("div","duel-h");h.append(el("h2",null,CATNAME[duel.cat]+"・"+scopeName(duel.scope)),el("span","est",done+" / "+duel.total));
+    const pr=el("div","progress"),bar=el("i");bar.style.width=(100*done/duel.total)+"%";pr.appendChild(bar);
+    const pivot=duel.sorted[(duel.lo+duel.hi)>>1];
+    const pair=duel.flip?[[duel.cand,"cand"],[pivot,"pivot"]]:[[pivot,"pivot"],[duel.cand,"cand"]];
+    const picks=el("div","picks");
+    for(const[id,role]of pair){
+      const it=ITEMS[id],w=el("div","pickw"),c=btn("","pick",()=>answer(role));c.dataset.role=role;
+      c.append(el("span","nm",it.n),el("span","meta",gamesText(it)+(it.c==="s"&&it.s?"｜"+it.s:"")));
+      w.append(c,btn("知らない・飛ばす","skip",()=>skipItem(id)));picks.appendChild(w);
+    }
+    const rb=el("div","row-btns"),u=btn("1つ戻る","btn",undo);u.disabled=!duel.hist.length;
+    rb.append(btn("同じくらい","btn",()=>answer("tie")),u,btn("中断（あとで続き）","btn",()=>{duelView=null;render()}));
+    p.append(h,pr,el("p","q","どっちが好き？"),picks,rb,el("p","note","PC は ← → で選択、↓ で同じくらい、Backspace で1つ戻れます。"));
+    return;
+  }
+  if(duelView==="result"){
+    p.append(el("h2",null,"結果"),el("p","note",duel.sorted.length+"件の順位が決まりました。この割り振りでティア表に反映します（反映後もタップで動かせます）。"+(duel.skipped.length?"飛ばした"+duel.skipped.length+"件は今の場所のままです。":"")));
+    const res=el("div","res");let rank=1;
+    for(const g of groups()){
+      if(!g.ids.length)continue;
+      const box=el("div","res-g"),tl=el("div","tl",g.t.label||"　");tl.style.background=tierBg(g.t.color);
+      const ol=el("ol");ol.start=rank;for(const id of g.ids)ol.appendChild(el("li",null,ITEMS[id].n));
+      rank+=g.ids.length;box.append(tl,ol);res.appendChild(box);
+    }
+    const tb=el("div","toolbar"),u=btn("1つ戻る","btn",undo);u.disabled=!duel.hist.length;
+    tb.append(btn("ティア表に反映","btn primary",applyDuel),u,btn("反映せずに破棄","btn danger",()=>{duel=null;duelView=null;duelSave();render()}));
+    p.append(res,tb);
+  }
+}
+$("#btn-duel").addEventListener("click",()=>{selected=null;duelScope=null;duelDiscard=false;duelView="setup";render();window.scrollTo(0,0)});
+document.addEventListener("keydown",e=>{
+  if(duelView!=="compare"||(e.target.closest&&e.target.closest("input,textarea"))||e.altKey||e.ctrlKey||e.metaKey)return;
+  const picks=document.querySelectorAll("#duel .pick");
+  if(e.key==="ArrowLeft"){e.preventDefault();picks[0].click()}
+  else if(e.key==="ArrowRight"){e.preventDefault();picks[1].click()}
+  else if(e.key==="ArrowDown"){e.preventDefault();answer("tie")}
+  else if(e.key==="Backspace"){e.preventDefault();undo()}
+});
+
+/* ---------- 起動 ---------- */
+if(mode==="local"){
+  const saved=readLocal();
+  if(saved===null){mode="none";status("保存できません","err")}
+  else{for(const k of CK)if(saved[k])state[k]=clean(saved[k],k);status("この端末に保存済み","ok")}
+  window.addEventListener("storage",e=>{if(e.key!==LOCAL_KEY)return;const s=readLocal();if(!s)return;
+    for(const k of CK)state[k]=s[k]?clean(s[k],k):blank();render()});
+}
+render();
+if(mode==="claude")(async()=>{
+  const c=window.claude, slow=setTimeout(()=>status("同期先に接続できません。再読み込みしてください","err"),10000);
+  let d0=null,user=null;
+  try{d0=c&&c.use?await c.use("db"):null}catch(_){d0=null}
+  try{user=c&&c.use?await c.use("user"):null}catch(_){user=null}
+  try{uid=user?await user.id():null}catch(_){uid=null}
+  if(!d0||!uid){clearTimeout(slow);mode="none";status("保存できません","");render();return}
+  db=d0;render();
+  db.collection("data/users/"+uid).onSnapshot(snap=>{
+    clearTimeout(slow);
+    let changed=false;
+    for(const d of snap.docs){const k=d.id.replace(/^tier-/,"");if(!CK.includes(k)||dirty.has(k)||writing.has(k)||!d.exists)continue;
+      const v=clean(d.data(),k);if(JSON.stringify(v)!==JSON.stringify(state[k])){state[k]=v;changed=true}}
+    if(!dirty.size&&!writing.size)status("同期済み","ok");
+    if(changed)render();
+  },err=>{clearTimeout(slow);const revoked=err&&err.code==="revoked";status(revoked?"保存できません":"同期が停止。再読み込みしてください",revoked?"":"err")});
+})();
+})();
+</script>
+</body>
+</html>

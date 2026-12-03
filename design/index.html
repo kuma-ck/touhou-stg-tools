@@ -45,6 +45,11 @@
   --theme-l:.52; --theme-c:.14;   /* 明るさ・鮮やかさ（白いカードの上でコントラスト比 4.8 以上） */
   --ring-track:#e5e7f1;  /* 進捗リングの未達部分 */
 
+  /* ティア表の段の色（利用者が段ごとに 9 色から選ぶ。上に載せる文字は --tier-ink） */
+  --tier-1:#ff8a8a; --tier-2:#ffbd80; --tier-3:#ffdc7a; --tier-4:#c3ef84; --tier-5:#85e8bf;
+  --tier-6:#8cc3ff; --tier-7:#aca8ff; --tier-8:#f7a4dd; --tier-9:#cfd1dc;
+  --tier-ink:#1b1a22;
+
   /* 影と幕 */
   --shadow:0 1px 2px rgba(16,19,31,.05),0 10px 28px -16px rgba(16,19,31,.18);
   --scrim:rgba(10,12,20,.42);
@@ -83,6 +88,8 @@
   --ok:#36c48a; --warn:#f0b33a; --err:#f06464;
   --t1:#2a2f46; --t1-fg:#d0d5ef; --t1-bar:#4b5480; --t2:#5654e6; --t3:#e266b8; --t3-fg:#22061a; --t4a:#f7bd55; --t4b:#f07b46; --t4-fg:#2a1405; --on:#ffffff;
   --theme-l:.72; --theme-c:.13; --ring-track:#232739;
+  --tier-1:#e77373; --tier-2:#e9a364; --tier-3:#e3c35b; --tier-4:#a2d266; --tier-5:#62cba0;
+  --tier-6:#6aa5e6; --tier-7:#8f8bf0; --tier-8:#de82c2; --tier-9:#9a9db0; --tier-ink:#14131b;
   --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 32px -18px rgba(0,0,0,.7);
   --scrim:rgba(0,0,0,.6);
   color-scheme:dark;
@@ -94,6 +101,8 @@
   --ok:#36c48a; --warn:#f0b33a; --err:#f06464;
   --t1:#2a2f46; --t1-fg:#d0d5ef; --t1-bar:#4b5480; --t2:#5654e6; --t3:#e266b8; --t3-fg:#22061a; --t4a:#f7bd55; --t4b:#f07b46; --t4-fg:#2a1405; --on:#ffffff;
   --theme-l:.72; --theme-c:.13; --ring-track:#232739;
+  --tier-1:#e77373; --tier-2:#e9a364; --tier-3:#e3c35b; --tier-4:#a2d266; --tier-5:#62cba0;
+  --tier-6:#6aa5e6; --tier-7:#8f8bf0; --tier-8:#de82c2; --tier-9:#9a9db0; --tier-ink:#14131b;
   --shadow:0 1px 0 rgba(255,255,255,.03) inset,0 12px 32px -18px rgba(0,0,0,.7);
   --scrim:rgba(0,0,0,.6);
   color-scheme:dark;
@@ -360,7 +369,8 @@ const COLORS=[
   {h:"面と文字",items:[["--bg","ページの地"],["--surface","カードの面"],["--surface-2","沈んだ面（ボタン、入力欄）"],["--ink","本文"],["--muted","補足・ラベル"],["--line","区切り線"]]},
   {h:"アクセント",items:[["--accent","主ボタン、選択中、フォーカス枠"],["--accent-ink","アクセントの上の文字"]]},
   {h:"状態",items:[["--ok","保存済み"],["--warn","処理中"],["--err","エラー、削除"]]},
-  {h:"達成段階",items:[["--t1","クリア（マス）"],["--t1-bar","クリア（棒グラフ）"],["--t2","ノーコン"],["--t3","NB / NM"],["--t4a","NMNB（始点）"],["--t4b","NMNB（終点）"]]}
+  {h:"達成段階",items:[["--t1","クリア（マス）"],["--t1-bar","クリア（棒グラフ）"],["--t2","ノーコン"],["--t3","NB / NM"],["--t4a","NMNB（始点）"],["--t4b","NMNB（終点）"]]},
+  {h:"ティア表の段（文字は --tier-ink）",items:[["--tier-1","段の色 1"],["--tier-2","段の色 2"],["--tier-3","段の色 3"],["--tier-4","段の色 4"],["--tier-5","段の色 5"],["--tier-6","段の色 6"],["--tier-7","段の色 7"],["--tier-8","段の色 8"],["--tier-9","段の色 9（追加した段）"]]}
 ];
 const SPACE=[["--sp-1","4px"],["--sp-2","8px"],["--sp-3","12px"],["--sp-4","16px"],["--sp-5","20px"],["--sp-6","28px"],["--sp-7","40px"]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
