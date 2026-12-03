@@ -575,7 +575,7 @@ function toggleLevel(k){mutate(c=>{
 
 /* ---------- files ---------- */
 async function offer(filename,data,okMsg){
-  if(!IN_CLAUDE){
+  if(!(window.claude&&window.claude.use)){ // Claude 以外（別サイトの iframe 内を含む）は Blob のリンクで保存
     const a=document.createElement("a");a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:filename.endsWith(".csv")?"text/csv":"application/json"}));
     a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);status(okMsg,"ok");return}
   const dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null;
@@ -636,10 +636,14 @@ function themeTokens(theme){
   const t=theme==="dark"?Object.assign({},TOKENS.light,TOKENS.dark):TOKENS.light,cs=getComputedStyle(document.documentElement);
   return n=>t[n]||cs.getPropertyValue(n).trim();
 }
-function alpha(c,a){const m=/^#([0-9a-f]{6})$/i.exec(c);if(!m)return c;const n=parseInt(m[1],16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`}
+const RGB={},probe=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+function alpha(c,a){let v=RGB[c]; // トークンの色が hex 以外（oklch など）でも、1px に塗って読み戻して透明度を付ける
+  if(!v){probe.clearRect(0,0,1,1);probe.fillStyle="#000";probe.fillStyle=c;probe.fillRect(0,0,1,1);v=RGB[c]=[...probe.getImageData(0,0,1,1).data.slice(0,3)]}
+  return`rgba(${v[0]},${v[1]},${v[2]},${a})`}
 function rr(ctx,x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);
   else{ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}}
-function fit(ctx,s,max){if(ctx.measureText(s).width<=max)return s;while(s.length>1&&ctx.measureText(s+"…").width>max)s=s.slice(0,-1);return s+"…"}
+function fit(ctx,s,max){if(ctx.measureText(s).width<=max)return s;const a=Array.from(s); // 文字単位で削る（絵文字を割らない）
+  while(a.length>1&&ctx.measureText(a.join("")+"…").width>max)a.pop();return a.join("")+"…"}
 function ring(ctx,x,y,r,w,p,c,track){ctx.lineWidth=w;ctx.lineCap="butt";ctx.strokeStyle=track;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();
   if(p>0){ctx.strokeStyle=c;ctx.lineCap=p<100?"round":"butt";ctx.beginPath();ctx.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*p/100);ctx.stroke()}ctx.lineCap="butt"}
 
@@ -670,7 +674,9 @@ async function loadShareFonts(texts,tk){
   if(!document.fonts||!document.fonts.load)return;
   const s=[...new Set(texts.join("")+"0123456789%/·… ")].join("");
   const jobs=[500,700,800].map(w=>document.fonts.load(`${w} 20px ${tk("--f-ui")}`,s)).concat([600,700,800].map(w=>document.fonts.load(`${w} 20px ${tk("--f-num")}`,s)));
-  await Promise.race([Promise.allSettled(jobs),new Promise(r=>setTimeout(r,4000))]);
+  const all=Promise.allSettled(jobs);
+  const done=await Promise.race([all.then(()=>true),new Promise(r=>setTimeout(()=>r(false),4000))]);
+  return done?null:{all}; // 待ちきれなかったときは、届いたら描き直すための Promise を包んで返す（async 関数が Promise をそのまま返すと、それを待ってしまう）
 }
 function drawShareCanvas(cv,m,tk,hd){
   const ctx=cv.getContext("2d"),ov=!m.g;
@@ -681,6 +687,7 @@ function drawShareCanvas(cv,m,tk,hd){
   const main=m.g?hueC(m.g.h):acc,glow=a=>m.g?hueC(m.g.h,a):alpha(acc,a);
   const fill=(k,x,y,w,h)=>{if(k!==4)return[s2,tk("--t1"),tk("--t2"),tk("--t3")][k];const gr=ctx.createLinearGradient(x,y,x+w,y+h);gr.addColorStop(0,tk("--t4a"));gr.addColorStop(1,tk("--t4b"));return gr};
   const fg=k=>[muted,tk("--t1-fg"),tk("--on"),tk("--t3-fg"),tk("--t4-fg")][k];
+  const rLg=parseFloat(tk("--r-lg"))||0,rSm=parseFloat(tk("--r-sm"))||0; // カードとマスの角丸
 
   /* 大きさを決める: 見出しの列は中身に合わせ、マスが広がりすぎる分は見出しの列に回す */
   ctx.font=ov?F(700,19):F(500,18);
@@ -712,7 +719,7 @@ function drawShareCanvas(cv,m,tk,hd){
   ctx.fillStyle=muted;ctx.font=F(500,17);ctx.fillText(fit(ctx,hd.sub,SW-2*SP-300),SP,SP+104);
 
   /* まとめ: 進捗リング、ノーコン以上の数、段階ごとの数 */
-  const card=(y,h)=>{rr(ctx,SP,y,SW-2*SP,h,24);ctx.fillStyle=surface;ctx.fill();ctx.strokeStyle=line;ctx.lineWidth=1;ctx.stroke()};
+  const card=(y,h)=>{rr(ctx,SP,y,SW-2*SP,h,rLg);ctx.fillStyle=surface;ctx.fill();ctx.strokeStyle=line;ctx.lineWidth=1;ctx.stroke()};
   card(sumTop,180);
   const pc=pct(m.D,m.N),rcx=SP+32+74,rcy=sumTop+90;
   ring(ctx,rcx,rcy,66,16,pc,main,track);
@@ -727,8 +734,8 @@ function drawShareCanvas(cv,m,tk,hd){
     ctx.font=F(700,15);ctx.fillStyle=muted;ctx.fillText(st.l,sx,sumTop+44);sx-=Math.max(vw,ctx.measureText(st.l).width)+44}
   const tw=(xr-x1-30)/4;
   for(let k=1;k<=4;k++){const tx=x1+(k-1)*(tw+10),ty=sumTop+118;
-    rr(ctx,tx,ty,tw,42,12);ctx.fillStyle=s2;ctx.fill();
-    rr(ctx,tx+14,ty+13,16,16,5);ctx.fillStyle=fill(k,tx+14,ty+13,16,16);ctx.fill();
+    rr(ctx,tx,ty,tw,42,rSm);ctx.fillStyle=s2;ctx.fill();
+    rr(ctx,tx+14,ty+13,16,16,rSm/2);ctx.fillStyle=fill(k,tx+14,ty+13,16,16);ctx.fill();
     ctx.textAlign="left";ctx.fillStyle=ink;ctx.font=F(700,14);ctx.fillText(TIER_NAMES[k],tx+40,ty+26);
     ctx.textAlign="right";ctx.font=F(700,19,1);ctx.fillText(String(m.t[k]),tx+tw-14,ty+28)}
 
@@ -741,13 +748,13 @@ function drawShareCanvas(cv,m,tk,hd){
   if(ov){ctx.font=F(700,13);ctx.fillText("達成率",rx+rightW/2,hy)}
   let ry=gridTop+24+28+8;ctx.textBaseline="middle";
   for(const r of m.rows){const cy=ry+cellH/2;ctx.textAlign="left";
-    if(ov){rr(ctx,gx,cy-14,5,28,3);ctx.fillStyle=hueC(r.hue);ctx.fill();
+    if(ov){rr(ctx,gx,cy-14,5,28,2.5);ctx.fillStyle=hueC(r.hue);ctx.fill();
       ctx.font=F(700,16,1);ctx.fillText(r.no,gx+14,cy+1);
       ctx.font=F(700,19);ctx.fillStyle=ink;ctx.fillText(fit(ctx,r.label,labelW-64),gx+56,cy+1)}
     else{ctx.font=F(500,18);ctx.fillStyle=ink;ctx.fillText(fit(ctx,r.label,labelW-8),gx,cy+1)}
     r.cells.forEach((c,i)=>{if(!c)return;const x=colX(i);
       ctx.save();if(c.t===4){ctx.shadowColor=alpha(tk("--t4b"),.55);ctx.shadowBlur=18;ctx.shadowOffsetY=4}
-      rr(ctx,x,ry,cellW,cellH,12);ctx.fillStyle=fill(c.t,x,ry,cellW,cellH);ctx.fill();ctx.restore();
+      rr(ctx,x,ry,cellW,cellH,rSm);ctx.fillStyle=fill(c.t,x,ry,cellW,cellH);ctx.fill();ctx.restore();
       if(!c.t)return;ctx.fillStyle=fg(c.t);ctx.textAlign="center";ctx.font=F(700,15,1);
       if(c.sub){ctx.fillText(c.label,x+cellW/2,cy-7);ctx.globalAlpha=.78;ctx.font=F(600,12,1);ctx.fillText(c.sub,x+cellW/2,cy+11);ctx.globalAlpha=1}
       else ctx.fillText(c.label,x+cellW/2,cy+1)});
@@ -771,14 +778,15 @@ async function drawShare(){
   const d=new Date(),ds=d.getFullYear()+"."+String(d.getMonth()+1).padStart(2,"0")+"."+String(d.getDate()).padStart(2,"0");
   const hd=m.g?{eb:`TOUHOU PROJECT · No.${m.g.no} · ${m.g.y}`,title:m.g.t,sub:[m.g.en,name,ds+" 時点"].filter(Boolean).join(" · ")}
     :{eb:"TOUHOU PROJECT · CLEAR RECORD",title:name?name+" の東方クリア表":"東方クリア表",sub:ds+" 時点"};
-  await loadShareFonts([hd.eb,hd.title,hd.sub,m.head,"ノーコン以上の達成NO CONTINUE達成率載せる作品がありません機体か難易度東方Projectの二次創作による非公式ファンツール「東方クリア表」で作成kuma-ck.github.io/touhou-stg-tools",
+  const late=await loadShareFonts([hd.eb,hd.title,hd.sub,m.head,"ノーコン以上の達成NO CONTINUE達成率載せる作品がありません機体か難易度東方Projectの二次創作による非公式ファンツール「東方クリア表」で作成kuma-ck.github.io/touhou-stg-tools",
     ...TIER_NAMES,...m.stats.map(s=>s.l+s.v),...m.cols.map(c=>DN[c].toUpperCase()),...m.rows.map(r=>r.label+(r.no||"")+r.cells.map(c=>c?c.label+c.sub:"").join(""))],tk);
   if(my!==drawSeq||!cv.isConnected)return;
   drawShareCanvas(cv,m,tk,hd);
   cv.setAttribute("aria-label",`${hd.title}の画像。ノーコン以上 ${m.D} / ${m.N}`);
-  cv.toBlob(b=>{if(my!==drawSeq)return;lastPng=b;shareReady(!!b)},"image/png");
+  cv.toBlob(b=>{if(my!==drawSeq)return;lastPng=b;shareReady(!!b);if(!b)status("画像を作れませんでした","err")},"image/png");
+  if(late)late.all.then(()=>{if(my===drawSeq&&cv.isConnected)drawShare()}); // 遅れて届いたフォントで描き直す
 }
-const canCopyPng=()=>!!(navigator.clipboard&&navigator.clipboard.write&&window.ClipboardItem);
+const canCopyPng=()=>!IN_CLAUDE&&!!(navigator.clipboard&&navigator.clipboard.write&&window.ClipboardItem);
 const canSharePng=()=>{try{return!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File([""],"a.png",{type:"image/png"})]}))}catch(_){return false}};
 async function copyPng(){if(!lastPng)return;
   try{await navigator.clipboard.write([new ClipboardItem({"image/png":lastPng})]);status("画像をコピーしました","ok")}

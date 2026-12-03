@@ -26,6 +26,9 @@ REPO = Path(__file__).resolve().parent.parent
 GAMES = json.loads((REPO / "data" / "games.json").read_text(encoding="utf-8"))["games"]
 GI = {g["id"]: g for g in GAMES}
 LOCAL_KEY = "touhou-stg-tools:clear-tracker:v1"
+# 全作品の記録できるマスの数（Extra / Phantasm は exShots がある作品ではそちらの機体）
+TOTAL_CELLS = sum(len(g["exShots"] if d in ("Ex", "Ph") and g.get("exShots") else g["shots"])
+                  for g in GAMES for d in g["difficulties"])
 LIGHT_BG, DARK_BG = "rgb(243, 244, 249)", "rgb(10, 11, 17)"
 
 
@@ -367,7 +370,7 @@ class E2E(unittest.TestCase):
         page = self.open_share("share")
         cv = page.locator("#shareCv")
         self.assertEqual(page.evaluate("shareCv.width"), 2400)
-        expect(cv).to_have_attribute("aria-label", "東方クリア表の画像。ノーコン以上 1 / 614")
+        expect(cv).to_have_attribute("aria-label", f"東方クリア表の画像。ノーコン以上 1 / {TOTAL_CELLS}")
         # 記録のない作品は既定では載せない（1 作品だけなので高さが低い）
         h1 = page.evaluate("shareCv.height")
         page.get_by_role("button", name="まだ記録のない作品も載せる").click()
@@ -375,7 +378,7 @@ class E2E(unittest.TestCase):
         self.assertGreater(page.evaluate("shareCv.height"), h1)
         # 名前は見出しに入り、次に開いたときも残る
         page.locator("#shName").fill("テスト")
-        expect(cv).to_have_attribute("aria-label", "テスト の東方クリア表の画像。ノーコン以上 1 / 614")
+        expect(cv).to_have_attribute("aria-label", f"テスト の東方クリア表の画像。ノーコン以上 1 / {TOTAL_CELLS}")
         page.get_by_role("radio", name="ライト").click()
         expect(page.get_by_role("radio", name="ライト")).to_have_attribute("aria-checked", "true")
         page.reload()
